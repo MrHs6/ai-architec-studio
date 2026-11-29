@@ -64,7 +64,7 @@ public partial class StudioWindow
         foreach(var m in history){
             var role=(string?)m?["role"];
             if(role=="system")continue;
-            var content=m?["content"] is JsonArray parts?string.Join("\n",parts.Select(p=>(string?)p?["type"]=="text"?(string?)p?["text"]:"[Reference image]")):m?["content"]?.ToString();
+            var content=m?["content"] is JsonArray parts?string.Join("\n",parts.Select(p=>(string?)p?["type"]=="text"?(string?)p?["text"]:(string?)p?["type"]=="file"?"[PDF: "+(string?)p?["file"]?["filename"]+"]":"[Reference image]")):m?["content"]?.ToString();
             if(!string.IsNullOrEmpty(content))doc.AppendLine("\n## "+role+"\n").AppendLine(content);
         }
         SaveText("conversation.md",doc.ToString());

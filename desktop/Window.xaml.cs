@@ -28,6 +28,7 @@ public partial class StudioWindow : Window
     {
         InitializeComponent();
         apiKey=key;
+        recordingClock.Tick+=(_,_)=>Status.Text="Recording · "+recordingTime.Elapsed.ToString(@"mm\:ss")+" · click Stop to transcribe";
         foreach(var app in ApplicationCatalog.All) Row(app.Name,app.Mark,app.Color);
         BuildTiles();
         var revitSessions=System.Diagnostics.Process.GetProcessesByName("Revit");
@@ -35,7 +36,7 @@ public partial class StudioWindow : Window
         foreach(var process in revitSessions)process.Dispose();
         Loaded+=async (_,_)=>{SetRail(ActualWidth>=950); ChatModel.Text=chosen.Chat; BuildModel.Text=chosen.Build; Settings.IsExpanded=string.IsNullOrEmpty(chosen.Chat)||string.IsNullOrEmpty(chosen.Build); await RefreshModels();};
         SizeChanged+=(_,_)=>SetRail(Rail.Visibility==Visibility.Visible);
-        Closed += (_,_) => { closingStudio=true;platform?.Dispose();voice.Dispose();studio.Dispose(); };
+        Closed += (_,_) => { closingStudio=true;recordingClock.Stop();platform?.Dispose();voice.Dispose();studio.Dispose(); };
     }
     void TargetChanged(object s, SelectionChangedEventArgs e)
     {

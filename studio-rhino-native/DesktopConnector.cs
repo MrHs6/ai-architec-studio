@@ -94,7 +94,7 @@ public sealed class DesktopConnector : PlugIn
                     using(var blank=RhinoDoc.CreateHeadless(null)){
                         if(!blank.Write3dmFile(path,new Rhino.FileIO.FileWriteOptions()))throw new IOException("Could not create the model.");
                     }
-                    if(RhinoDoc.OpenInteractive(path,out _) is not {} opened)throw new IOException("Created "+path+" but Rhino could not open it.");
+                    if(!RhinoDoc.OpenFile(path) || RhinoDoc.ActiveDoc is not {} opened || !string.Equals(opened.Path,path,StringComparison.OrdinalIgnoreCase))throw new IOException("Created "+path+" but Rhino could not open it.");
                     return new {path,document_id=opened.RuntimeSerialNumber};
                 }
                 bool saved=format=="3dm"?doc.Write3dmFile(path,new Rhino.FileIO.FileWriteOptions()):doc.Export(path);

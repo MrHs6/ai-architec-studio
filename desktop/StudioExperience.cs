@@ -9,6 +9,8 @@ namespace Studio;
 
 public partial class StudioWindow
 {
+    readonly System.Windows.Threading.DispatcherTimer recordingClock=new(){Interval=TimeSpan.FromSeconds(1)};
+    readonly Stopwatch recordingTime=new();
     readonly VoiceInput voice=new();
     string AppName=>(Host.SelectedItem as ListBoxItem)?.Tag as string ?? "Rhino";
     string VersionName=>Edition.SelectedItem as string ?? "Automatic";
@@ -95,10 +97,10 @@ public partial class StudioWindow
         if(busy)return;
         var key=apiKey;
         try{
-            if(!voice.Recording){voice.Start();Mic.Content=new StudioGlyph{Kind="stop"};Status.Text="Recording in Studio · click Stop to transcribe";Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=SendButton.IsEnabled=false;return;}
-            string path=voice.Stop();Mic.Content=new StudioGlyph{Kind="mic"};
+            if(!voice.Recording){voice.Start();recordingTime.Restart();recordingClock.Start();Mic.ToolTip="Stop and transcribe";Mic.Content=new StudioGlyph{Kind="stop"};Status.Text="Recording in Studio · click Stop to transcribe";Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=SendButton.IsEnabled=false;return;}
+            recordingClock.Stop();recordingTime.Stop();Status.Text="Transcribing with OpenRouter…";string path=voice.Stop();Mic.Content=new StudioGlyph{Kind="mic"};
             try{await Run(()=>Dictate(path,key));}finally{File.Delete(path);}
         }catch(Exception ex){Status.Text=ex.Message;}
-        finally{if(!voice.Recording){Mic.Content=new StudioGlyph{Kind="mic"};Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=SendButton.IsEnabled=true;}}
+        finally{if(!voice.Recording){recordingClock.Stop();Mic.ToolTip="Record dictation";Mic.Content=new StudioGlyph{Kind="mic"};Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=SendButton.IsEnabled=true;}}
     }
 }
