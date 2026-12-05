@@ -1,1 +1,1 @@
-7243b8d96ddbd6cd2cf327d59fe5041f47f2503960519686403f1a4d33a9b3aa  AI-Archi-Tec-Studio-0.8.5-x64.msi
+bb3946e5149148f731609b20e835bb1c5a759bea7603e4066e4bcabbb69eee3d  AI-Archi-Tec-Studio-0.8.6-x64.msi
