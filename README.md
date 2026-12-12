@@ -4,6 +4,10 @@
 
 [Download Studio 0.10.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v0.10.0/AI-Archi-Tec-Studio-0.10.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.10.0) · [Connector guide](desktop/Quickstart.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
 
+![Studio desktop workspace with Chat and Build controls](docs/01-workspace.png)
+
+*The illustrations show Studio 0.9.6. Version 0.10.0 starts with local terms and your OpenRouter key.*
+
 Studio connects AI models to the design applications you already use. Ask about an active drawing, work through design options, or request edits to a model. Keep a conversation open while moving between CAD, BIM, 3D and graphics applications.
 
 **All desktop features are available without an AI Archi-Tec account or subscription.** You supply your own OpenRouter API key. Model usage can cost money. You need your own installed applications and any licenses they require. The optional web workspace has separate access rules.
@@ -21,9 +25,13 @@ Studio connects AI models to the design applications you already use. Ask about 
 4. Create a key in [OpenRouter settings](https://openrouter.ai/settings/keys). Set a spending limit appropriate for your work. Enter the key in Studio and select **Verify key and choose models**. Keep the key out of prompts, screenshots and issues.
 5. Pick a **Chat** model and a **Build** model with tool calling. Use **Browse all models** to search. Select **Confirm models and open Studio**. Press **Ctrl+Alt+Space** or click the floating launcher to show the panel.
 
+![Choose OpenRouter models for Chat and Build](docs/03-models.png)
+
 **Upgrading** — Enter your key again after upgrading from the website-linked edition. Earlier account-specific credentials and histories stay separate. The Windows installers for 0.8.0 and 0.8.5 were withdrawn after Microsoft Defender detected Expiro. If you ran either installer, close Studio and run a full Defender scan before upgrading.
 
 ## Try a first project
+
+![Select a host application and check its connection](docs/02-connections.png)
 
 Open a copy of a project, choose **Applications**, select the host and edition, and click **Check connection**. If prompted, install the matching bridge, restart that application, reopen the file and check again. Run both apps as the same Windows user with matching permissions.
 
@@ -33,6 +41,8 @@ Open a copy of a project, choose **Applications**, select the host and edition, 
 | Build in AutoCAD | “Create a layer named Concept-Study.” | Inspect the layer list. Build can change real documents. |
 | Build in Revit | “List the levels and identify the active view.” | Review the returned names before requesting an edit or export. |
 | Cross-application | “Transfer only the selected AutoCAD plan curves into the open Rhino model.” | Select **AutoCAD + Rhino**, open both files and check units and imported objects. |
+
+![Example of checking a curve in Chat and extruding it in Build](docs/04-workflow.png)
 
 Use **Live** to bring the host forward. **History** reopens local conversations. Select **Web workspace** to visit the platform when you want it. The site may ask you to sign in independently. The desktop app uses OpenRouter directly for model requests and local connectors for host operations.
 
