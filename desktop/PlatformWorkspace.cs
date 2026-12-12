@@ -16,6 +16,7 @@ public partial class StudioWindow
 
     void ShowChat()
     {
+        HistoryPane.Visibility = Visibility.Collapsed;
         PlatformPane.Visibility = Visibility.Collapsed;
         WorkspaceRoot.Visibility = Visibility.Visible;
         Title = "AI Archi-Tec Studio · Workspace";
@@ -26,6 +27,7 @@ public partial class StudioWindow
 
     internal async Task OpenPlatform()
     {
+        HistoryPane.Visibility = Visibility.Collapsed;
         WorkspaceRoot.Visibility = Visibility.Collapsed;
         PlatformPane.Visibility = Visibility.Visible;
         Title = "AI Archi-Tec Studio · Web workspace";
@@ -34,8 +36,9 @@ public partial class StudioWindow
         WebStatus.Text = "Opening ai-arch.ir…";
         try
         {
+            const string profileId = "LocalStudio";
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "AIArchiTec", "Studio", "WebWorkspace", "WebProfile");
+                "AIArchiTec", "Studio Preview", "WebWorkspace", profileId);
             platform = new WebView2
             {
                 CreationProperties = new CoreWebView2CreationProperties { UserDataFolder = profile },

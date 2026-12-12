@@ -9,14 +9,29 @@ using System.Windows.Media.Imaging;
 using Studio;
 internal static class Onboarding
 {
-    internal static async Task Check(string directory)
+    internal static Task Check(string directory)
     {
         Exception? error=null;
         var thread=new Thread(()=>{
             try{
                 var app=new Application();
-                var welcome=new WelcomeWindow();
-                Render((FrameworkElement)welcome.Content,420,485,Path.Combine(directory,"Studio-0.7.0-Sign-in.png"));
+                var welcome = new WelcomeWindow();
+                if (((FrameworkElement)welcome.FindName("TermsStep")).Visibility != Visibility.Visible ||
+                    ((FrameworkElement)welcome.FindName("KeyStep")).Visibility != Visibility.Collapsed ||
+                    ((FrameworkElement)welcome.FindName("ModelsStep")).Visibility != Visibility.Collapsed)
+                    throw new Exception("OpenRouter setup must stay hidden until the terms are accepted.");
+                var picker = (ComboBox)welcome.FindName("ChatChoice");
+                var model = new RouterModel("openai/sample", "Sample model name", 1, true);
+                ModelPicker.Update(picker, [model], "custom/existing");
+                if (!picker.IsEditable || picker.Text != "custom/existing")
+                    throw new Exception("The model picker lost a saved ID outside the recommended list.");
+                picker.SelectedIndex = 0;
+                if (picker.Text != model.Id)
+                    throw new Exception("Choosing a friendly model label must enter its exact ID.");
+                ModelPicker.Update(picker, []);
+                if (picker.Text != model.Id)
+                    throw new Exception("Filtering the model list must preserve the current selection.");
+                Render((FrameworkElement)welcome.Content, 470, 380, Path.Combine(directory, "Studio-Terms.png"));
                 var workspace=new StudioWindow("fixture");
                 Render((FrameworkElement)workspace.Content,510,680,Path.Combine(directory,"Studio-0.7.0-Connections.png"));
                 var targets=(WrapPanel)workspace.FindName("HostTiles");
@@ -35,7 +50,7 @@ internal static class Onboarding
                     try{
                         var account=workspace.OwnedWindows.Cast<Window>().Single();
                         try {
-                            if(account.Title!="Studio account")throw new Exception("Account panel failed.");
+                            if(account.Title!="Studio settings")throw new Exception("Account panel failed.");
                             Render((FrameworkElement)account.Content,382,515,Path.Combine(directory,"Studio-0.7.0-Account.png"));
                         }finally{account.Close();}
                     }catch(Exception ex){dialogError=ex; foreach(Window w in workspace.OwnedWindows)w.Close();}
@@ -47,7 +62,8 @@ internal static class Onboarding
         });
         thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();
         if(error!=null)throw error;
-        Console.WriteLine("PASS sign-in artwork, OpenRouter welcome screen and connection selector.");
+        Console.WriteLine("PASS local terms layout, gated OpenRouter stages, account and connection selector.");
+        return Task.CompletedTask;
     }
     static void Render(FrameworkElement view,int w,int h,string path)
     {

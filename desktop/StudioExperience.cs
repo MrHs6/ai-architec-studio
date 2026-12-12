@@ -28,7 +28,12 @@ public partial class StudioWindow
     void SelectEdition()
     {
         switching=true;
-        Edition.ItemsSource=ApplicationCatalog.Find(AppName)?.Editions??["Automatic"];
+        var host = AppName == "Grasshopper" ? "Rhino" : AppName;
+        var detected = installs.Where(install => install.Name == host && install.Edition.Length > 0)
+            .Select(install => install.Edition);
+        var known = ApplicationCatalog.Find(AppName)?.Editions ?? [];
+        Edition.ItemsSource = new[] { "Automatic" }.Concat(detected).Concat(known)
+            .Distinct(StringComparer.Ordinal).ToArray();
         Edition.SelectedIndex=0; switching=false;
         RefreshTarget();
     }
@@ -39,9 +44,18 @@ public partial class StudioWindow
         if(uri!=null)Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});
     }
     static bool IsPdf(string path)=>Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase);
-    static bool IsImage(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg";
-    static bool IsTextReference(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json";
-    static bool ValidReference(FileInfo file)=>file.Exists && ((IsPdf(file.Name)||IsImage(file.Name)) && file.Length<=6_000_000 || IsTextReference(file.Name) && file.Length<=96_000);
+    static string? ImageMime(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png"=>"image/png",".jpg" or ".jpeg"=>"image/jpeg",".webp"=>"image/webp",".gif"=>"image/gif",_=>null
+    };
+    static bool IsTextReference(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json" or ".tsv" or ".xml" or ".log" or ".yaml" or ".yml" or ".svg" or ".ifc";
+    void SetAttachment(string path)
+    {
+        var file=new FileInfo(path);
+        if(!ChatArchive.ValidReference(file)){Status.Text="Choose a reference file up to 30 MB.";return;}
+        viewportAttachment=null;attachment=file.FullName;DisplayAttachment();
+        Status.Text="Reference attached · "+file.Name;
+    }
     void ImageDrag(object sender,DragEventArgs e)
     {
         e.Effects=!busy && e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;
@@ -50,31 +64,40 @@ public partial class StudioWindow
     {
         e.Handled=true;
         if(busy || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length!=1)return;
-        var f=new FileInfo(files[0]);
-        if(!ValidReference(f)){Status.Text="Choose a PDF or image under 6 MB or a text reference under 96 KB.";return;}
-        attachment=f.FullName;DisplayAttachment();
+        SetAttachment(files[0]);
     }
     void DisplayAttachment()
     {
         AttachmentBar.Visibility=Visibility.Collapsed;Thumb.Source=null;
+        if (viewportAttachment != null)
+        {
+            using var stream = new MemoryStream(viewportAttachment);
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.DecodePixelWidth=140;bitmap.EndInit();
+            Thumb.Source = bitmap;Thumb.Visibility = Visibility.Visible;FileLabel.Text = "Rhino viewport · vision model";
+            AttachmentBar.Visibility = Visibility.Visible;
+            return;
+        }
         if(attachment==null)return;
-        if(IsTextReference(attachment)||IsPdf(attachment)){FileLabel.Text=Path.GetFileName(attachment);Thumb.Visibility=Visibility.Collapsed;AttachmentBar.Visibility=Visibility.Visible;return;}
+        FileLabel.Text=Path.GetFileName(attachment);
+        AttachmentBar.Visibility=Visibility.Visible;
+        if(ImageMime(attachment)==null){Thumb.Visibility=Visibility.Collapsed;return;}
         Thumb.Visibility=Visibility.Visible;
         try{
             var image=new BitmapImage();
             using var stream=File.OpenRead(attachment);image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=stream;image.DecodePixelWidth=140;image.EndInit();image.Freeze();
             Thumb.Source=image;FileLabel.Text=Path.GetFileName(attachment);AttachmentBar.Visibility=Visibility.Visible;
-        }catch{attachment=null;Status.Text="Image could not be opened.";}
+        }catch{Thumb.Visibility=Visibility.Collapsed;}
     }
     void Shortcuts()
     {
         var panel=new WrapPanel{Tag="welcome",Margin=new Thickness(8,3,0,12)};
-        void Draft(string title,string prompt){
-            var button=new Button{Content=title+"   →",Background=ColorBrush("#212127"),ToolTip=prompt};
-            button.Click+=(_,_)=>{if(!busy){Mode.SelectedIndex=0;Prompt.Text=prompt;Prompt.Focus();Prompt.CaretIndex=prompt.Length;}};
+        void Draft(string title,string prompt,int mode=0){
+            var button=new Button{Content=title+"   →",Style=(Style)FindResource("SecondaryButton"),ToolTip=prompt};
+            button.Click+=(_,_)=>{if(!busy){Mode.SelectedIndex=mode;Prompt.Text=prompt;Prompt.Focus();Prompt.CaretIndex=prompt.Length;}};
             panel.Children.Add(button);
         }
-        Draft("Inspect selection","Inspect my active document and describe the selected elements.");
+        Draft("Inspect selection","Describe the selected elements in my active document.",1);
         if(AppName=="Revit")Draft("Model a wall","Create a 5 m straight wall on the first available level, 3 m high.");
         else if(AppName=="Rhino")Draft("Design a mass","Create a stepped architectural mass with three editable solid volumes.");
         else if(SceneHost.Supports(Target))Draft("Model a pavilion","Create an editable triangular mesh for a folded pavilion roof. Inspect scene units first.");
@@ -86,7 +109,8 @@ public partial class StudioWindow
         var folder=Path.Combine(AppContext.BaseDirectory,"Connectors");
         if(Directory.Exists(folder))Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
     }
-    void RemoveAttachment(object s,RoutedEventArgs e){if(!busy){attachment=null;DisplayAttachment();}}
+    void RemoveReference() { attachment=null; viewportAttachment=null; DisplayAttachment(); }
+    void RemoveAttachment(object s,RoutedEventArgs e){if(!busy)RemoveReference();}
     async Task Dictate(string path,string key)
     {
         var text=await VoiceInput.Transcribe(path,key);

@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Automation;
 using System.Windows.Media;
+using System.Text.Json.Nodes;
 
 namespace Studio;
 public partial class StudioWindow
@@ -39,25 +40,27 @@ public partial class StudioWindow
         foreach(Button tile in HostTiles.Children)tile.Background=Equals(tile.Tag,AppName)?ColorBrush("#463754"):Brushes.Transparent;
         var route=Connections.Route(Target);
         bool custom=route=="Connector required";
+        bool unsupportedRevit=install is { Name: "Revit" } && !HostSetup.SupportsRevit(install);
+        bool unsupportedRhino=install is { Name: "Rhino" } && !HostSetup.SupportsRhino(install);
         bool missing=install!=null && HostSetup.NeedsInstall(install);
         InstallBridge.Visibility=missing && !custom?Visibility.Visible:Visibility.Collapsed;
         InstallBridge.Content="Install bridge";
         LaunchHost.Visibility=install==null?Visibility.Collapsed:Visibility.Visible;
         LaunchHost.Content="Open "+install?.Name;
-        bool running=false;
-        if(install!=null){
-            var processes=System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(install.Exe));
-            try { running=processes.Any(p=>{try{return string.Equals(p.MainModule?.FileName,install.Exe,StringComparison.OrdinalIgnoreCase);}catch(System.ComponentModel.Win32Exception){return false;}catch(InvalidOperationException){return false;}}); }
-            finally { foreach(var p in processes)p.Dispose(); }
-        }
-        Step(BridgeStep,"Bridge",!custom && !missing && install!=null);
+        bool running=ReadLocalDocument()!=null || install!=null && HostSetup.IsRunning(install);
+        bool verified=verifiedDocument?.Target==LiveTarget && !Workspace.Combined(AppName);
+        Step(BridgeStep,"Bridge",verified || !custom && !unsupportedRevit && !unsupportedRhino && !missing && install!=null);
         Step(AppStep,"App open",running);
-        Step(HandshakeStep,"Verified",false);
-        SetupHint.Text=custom?"No native connector is available for this edition.":
+        Step(HandshakeStep,"Verified",verified);
+        SetupHint.Text=verified?"Connected · "+(verifiedDocument!.Document ?? LiveTarget):
+            custom?"No native connector is available for this edition.":
+            unsupportedRevit?"This package has no matching Revit bridge. Check an existing bridge or build one for this edition and runtime.":
+            unsupportedRhino?"The Rhino bridge package for this edition is unavailable. Repair Studio using the official Windows installer.":
             missing?"Install the bridge for "+install!.Name+" "+install.Edition+", then reopen the application.":
             AppName=="Both"?"Open a Rhino model and a Revit project, then check both connections.":
+            AppName==Workspace.CadRhino?"Open a Rhino model and an AutoCAD drawing, then check both connections.":
             install==null?"No standard installation found. Open the application manually, then check the connection.":
-            AppName is "Rhino" or "Grasshopper"?"Open a model after installing the Studio native connector.":
+            AppName is "Rhino" or "Grasshopper"?"Open a model with the selected Rhino edition, then check the connection.":
             AppName is "Blender" or "3ds Max" or "FreeCAD" or "Maya"?"Open the app from Studio to start its scene bridge, then check the connection.":
             "Open a document in "+install.Name+", then check the connection.";
     }
@@ -70,38 +73,62 @@ public partial class StudioWindow
     {
         if(Connections.Route(Target)=="Connector required")return;
         if(SelectedInstall is not {} host)return;
-        await Run(async()=>{await HostSetup.Install(host);UpdateSetup();SetupHint.Text="Bridge installed. Reopen "+host.Name+" and check the connection.";});
+        await Run(async()=>
+        {
+            SetupHint.Text = $"Installing the bridge for {host.Name} {host.Edition}…";
+            await HostSetup.Install(host);
+            UpdateSetup();
+            SetupHint.Text = HostSetup.IsRunning(host)
+                ? $"Bridge installed. Save your work and restart {host.Name} {host.Edition}, then check the connection."
+                : $"Bridge installed. Open {host.Name} {host.Edition} and a document, then check the connection.";
+        }, message => SetupHint.Text = message);
     }
     void LaunchHostClick(object s,RoutedEventArgs e)
     {
-        try{if(SelectedInstall is {} host){HostSetup.Launch(host);SetupHint.Text="Opening "+host.Name+". When the document is ready, check the connection.";}}catch(Exception ex){SetupHint.Text=ex.Message;}
+        if (SelectedInstall is not {} host) return;
+        try
+        {
+            if (host.Name == "Rhino" && HostSetup.IsRunning(host))
+            {
+                SetupHint.Text = $"Rhino {host.Edition} is already open. Use its existing window, then check the connection.";
+                return;
+            }
+            HostSetup.Launch(host);
+            SetupHint.Text = "Opening "+host.Name+". When the document is ready, check the connection.";
+        }
+        catch (Exception ex) { SetupHint.Text = ex.Message; }
     }
     async void ProbeHostClick(object s,RoutedEventArgs e)
     {
         await Run(async()=>{
             UpdateSetup();SetupHint.Text="Checking "+Target+"…";
-            try
+            foreach(var host in Workspace.Targets(Target))
             {
-                foreach(var host in Target=="Both"?new[]{"Rhino","Revit"}:new[]{Target})
+                var context=await studio.ReadDocument(host);
+                JsonObject? details=null;
+                if(AppName=="Grasshopper")
                 {
-                    var command=host is "Revit" or "Rhino"?host.ToLowerInvariant()+"_get_context":"get_context";
-                    var result=await studio.Call(host,command,new System.Text.Json.Nodes.JsonObject());
-                    if((bool?)result["isError"]==true)throw new IOException(Wire.Describe(result));
-                    if(AppName=="Grasshopper"){
-                        var doc=System.Text.Json.Nodes.JsonNode.Parse(Wire.Describe(result))!["document_id"];
-                        var graph=await studio.Call(host,"get_grasshopper_context",new System.Text.Json.Nodes.JsonObject{["document_id"]=doc?.DeepClone()});
-                        if((bool?)graph["isError"]==true)throw new IOException(Wire.Describe(graph));
-                    }
+                    var doc=context["document_id"];
+                    var graph=await studio.Call(host,"get_grasshopper_context",new JsonObject{["document_id"]=doc?.DeepClone()});
+                    if((bool?)graph["isError"]==true)throw new IOException(Wire.Describe(graph));
+                    details=JsonNode.Parse(Wire.Describe(graph)) as JsonObject;
                 }
-                Step(BridgeStep,"Bridge",true);Step(HandshakeStep,"Verified",true);Step(AppStep,"App open",true);
-                SetupHint.Text="✓  "+Target+" responded at "+DateTime.Now.ToShortTimeString()+".";
-            }catch(Exception ex){SetupHint.Text="Connection unavailable · "+ex.Message;throw;}
+                TrackDocument(ActiveDocumentSnapshot.Create(host,context,details));
+            }
+            Step(BridgeStep,"Bridge",true);Step(HandshakeStep,"Verified",true);Step(AppStep,"App open",true);
+            SetupHint.Text="✓  "+Target+" responded at "+DateTime.Now.ToShortTimeString()+".";
+        }, message =>
+        {
+            verifiedDocument = null;
+            RefreshLiveHeader();
+            UpdateSetup();
+            SetupHint.Text = message;
         });
     }
     void ComposerMenu(object s,RoutedEventArgs e)
     {
-        var options=new List<(string,Action)> {("Attach reference or render",()=>Attach(s,e)),("Inspect document",()=>Inspect(s,e)),("Export conversation",()=>ExportThread(s,e)),("Choose output folder",ChooseFolder)};
-        if(Target is "Both" or "Rhino")options.Insert(0,("Capture viewport",()=>Viewport(s,e)));
+        var options=new List<(string,Action)> {("Inspect document",()=>Inspect(s,e))};
+        if(AppName=="Rhino"||Workspace.Combined(AppName))options.Add(("Capture viewport",()=>Viewport(s,e)));
         Menu((Button)s,options.ToArray());
     }
 }

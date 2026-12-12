@@ -27,16 +27,35 @@ public static class McpDocumentTools
             .Where(o=>(ids is null||ids.Contains(o.Id))&&doc.Layers[o.Attributes.LayerIndex].FullPath.StartsWith(prefix,StringComparison.Ordinal)).Skip(offset).Take(limit+1).ToArray();
         return new{document_id=doc.RuntimeSerialNumber,units=doc.ModelUnitSystem.ToString(),offset,returned=Math.Min(limit,objects.Length),next_offset=objects.Length>limit?(int?)(offset+limit):null,truncated=objects.Length>limit,objects=objects.Take(limit).Select(o=>
         {
-            var geometry=o.Geometry;bool? solid=geometry switch{Brep b=>b.IsSolid,Mesh m=>m.IsClosed&&m.IsManifold(true,out _,out _),Extrusion e=>e.IsSolid,_=>null};
-            double? volume=null,area=null;
+            var geometry=o.Geometry;bool? solid=geometry switch{Brep b=>b.IsSolid,Mesh m=>m.SolidOrientation()!=0,Extrusion e=>e.IsSolid,SubD shape=>shape.IsSolid,_=>null};
+            double? volume=null,area=null,length=null;
+            double[]? areaCentroid=null,volumeCentroid=null;
+            static double[] Coordinates(Point3d p)=>[p.X,p.Y,p.Z];
             try
             {
-                if(geometry is Brep b){using var a=AreaMassProperties.Compute(b);area=a?.Area;if(b.IsSolid){using var v=VolumeMassProperties.Compute(b);volume=v?.Volume;}}
-                if(geometry is Mesh m){using var a=AreaMassProperties.Compute(m);area=a?.Area;if(solid==true){using var v=VolumeMassProperties.Compute(m);volume=v?.Volume;}}
+                using var extrusion=geometry is Extrusion e ? e.ToBrep() : null;
+                if(((GeometryBase?)extrusion ?? geometry) is Brep b)
+                {
+                    using var a=AreaMassProperties.Compute(b);area=a?.Area;if(a?.Centroid.IsValid==true)areaCentroid=Coordinates(a.Centroid);
+                    if(solid==true){using var v=VolumeMassProperties.Compute(b);if(v is not null){volume=Math.Abs(v.Volume);if(v.Centroid.IsValid)volumeCentroid=Coordinates(v.Centroid);}}
+                }
+                else if(geometry is Mesh m){using var a=AreaMassProperties.Compute(m);area=a?.Area;if(solid==true){using var v=VolumeMassProperties.Compute(m);volume=v is null ? null : Math.Abs(v.Volume);}}
+                else if(geometry is Surface s){using var a=AreaMassProperties.Compute(s);area=a?.Area;}
+                else if(geometry is Curve curve)
+                {
+                    if(curve.IsValid)length=curve.GetLength();
+                    if(curve.IsClosed && curve.IsPlanar(doc.ModelAbsoluteTolerance))
+                    {
+                        using var a=AreaMassProperties.Compute(curve,doc.ModelAbsoluteTolerance);
+                        area=a?.Area;if(a?.Centroid.IsValid==true)areaCentroid=Coordinates(a.Centroid);
+                    }
+                }
             }catch{/* Unsupported mass properties must not invalidate a read-only audit. */}
             bool[]? contains=geometry is Brep closed&&closed.IsSolid&&probes.Length>0
                 ?probes.Select(p=>closed.IsPointInside(p,doc.ModelAbsoluteTolerance,false)).ToArray():null;
-            return new{info=ContextReader.Info(doc,o),valid=geometry.IsValid,solid,volume,area,hidden=o.IsHidden,locked=o.IsLocked,contains_probe_points=contains};
+            return new{info=ContextReader.Info(doc,o),valid=geometry.IsValid,solid,volume,area,length,area_centroid=areaCentroid,volume_centroid=volumeCentroid,
+                subd=geometry is SubD d?new {faces=d.Faces.Count,edges=d.Edges.Count,vertices=d.Vertices.Count}:null,
+                material_index=o.Attributes.MaterialIndex,hidden=o.IsHidden,locked=o.IsLocked,contains_probe_points=contains};
         }).ToArray()};
     }
     public static object Frame(RhinoDoc doc,JsonElement args,IEnumerable<Guid> recent)
@@ -54,7 +73,12 @@ public static class McpDocumentTools
         var viewport=view.ActiveViewport;
         viewport.ChangeToPerspectiveProjection(true,50);
         if(args.TryGetProperty("display_mode",out var dm))
-        {var name=dm.GetString();if(name is not ("Shaded" or "Rendered" or "Arctic" or "Wireframe"))throw new ArgumentException("Unsupported display mode.");viewport.DisplayMode=DisplayModeDescription.GetDisplayModes().First(m=>m.EnglishName==name);}
+        {
+            var name=dm.GetString();
+            viewport.DisplayMode=DisplayModeDescription.GetDisplayModes().FirstOrDefault(m=>
+                string.Equals(m.EnglishName,name,StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException("The requested display mode is unavailable in this Rhino installation.");
+        }
         var camera=args.TryGetProperty("camera_location",out var location)?Point(location):viewport.CameraLocation;
         var target=args.TryGetProperty("camera_target",out var aim)?Point(aim):viewport.CameraTarget;
         if(args.TryGetProperty("camera_location",out _)||args.TryGetProperty("camera_target",out _))

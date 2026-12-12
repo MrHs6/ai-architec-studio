@@ -1,17 +1,24 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="AI Archi-Tec Studio" Manufacturer="AI Archi-Tec" Version="0.8.0" Language="1033" Scope="perUser" UpgradeCode="5871912E-829B-4BB8-9F11-FB3A928DD693">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Studio is already installed."/>
+  <Package Name="AI Archi-Tec Studio" Manufacturer="AI Archi-Tec" Version="$(var.Version)" Language="1033" Scope="perUser" UpgradeCode="E3AFE2F3-E11E-4F27-ADF4-55659B5A400C">
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Studio is already installed."/>
+    <Upgrade Id="5871912E-829B-4BB8-9F11-FB3A928DD693">
+      <UpgradeVersion Maximum="0.8.0" IncludeMaximum="yes" Property="LEGACYSTUDIO" MigrateFeatures="no"/>
+    </Upgrade>
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
     <Icon Id="StudioIcon" SourceFile="$(var.BrandIcon)"/>
     <Property Id="ARPPRODUCTICON" Value="StudioIcon"/>
     <Property Id="ARPURLINFOABOUT" Value="https://ai-arch.ir/"/>
-    <StandardDirectory Id="LocalAppDataFolder"><Directory Id="VendorFolder" Name="AIArchiTec"><Directory Id="INSTALLFOLDER" Name="Desktop"/></Directory></StandardDirectory>
+    <StandardDirectory Id="LocalAppDataFolder"><Directory Id="VendorFolder" Name="AIArchiTec"><Directory Id="INSTALLFOLDER" Name="Studio Desktop"/><Directory Id="ChatHistoryFolder" Name="History"/></Directory></StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder"/>
     <Feature Id="Studio" Title="AI Archi-Tec Studio" Level="1">
       <Files Directory="INSTALLFOLDER" Include="$(var.Payload)\**"/>
-      <Component Id="StartShortcut" Directory="ProgramMenuFolder" Guid="67694FA1-ECCA-4BE1-B26C-3AD49D16F068">
+      <Component Id="CreateChatHistory" Directory="ChatHistoryFolder" Guid="7F7687DD-0C4F-4412-9391-9042987A0F14" Permanent="yes">
+        <CreateFolder/>
+        <RegistryValue Root="HKCU" Key="Software\AIArchiTec\Studio Desktop" Name="ChatHistory" Type="integer" Value="1" KeyPath="yes"/>
+      </Component>
+      <Component Id="StartShortcut" Directory="ProgramMenuFolder" Guid="6AC2D819-207C-4D41-A6F1-65D762836E9F">
         <Shortcut Id="StudioShortcut" Name="AI Archi-Tec Studio" Target="[INSTALLFOLDER]ArchiTecStudio.exe" WorkingDirectory="INSTALLFOLDER" Icon="StudioIcon"/>
-        <RegistryValue Root="HKCU" Key="Software\AIArchiTec\Studio" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
+        <RegistryValue Root="HKCU" Key="Software\AIArchiTec\Studio Desktop" Name="Installed" Type="integer" Value="1" KeyPath="yes"/>
       </Component>
     </Feature>
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER"/>

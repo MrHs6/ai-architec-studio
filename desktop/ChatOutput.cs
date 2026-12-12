@@ -11,24 +11,55 @@ namespace Studio;
 
 internal static class ChatOutput
 {
+    internal static FlowDirection Direction(string text) =>
+        Regex.IsMatch(text, @"^[^a-zA-Z\p{IsArabic}]*[\p{IsArabic}]") ?
+            FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+
     internal static TextBox Text(string value,bool code=false)=>new(){
         Text=value,IsReadOnly=true,TextWrapping=code?TextWrapping.NoWrap:TextWrapping.Wrap,
         HorizontalScrollBarVisibility=code?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled,
-        FontFamily=new FontFamily(code?"Consolas":"Segoe UI"),FontSize=14,
+        FontFamily=new FontFamily(code?"Consolas":"Segoe UI Variable, Segoe UI, Tahoma"),FontSize=14,
         Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,4,0,4),
-        FlowDirection=!code && Regex.IsMatch(value,@"^[^a-zA-Z\p{IsArabic}]*[\p{IsArabic}]")?FlowDirection.RightToLeft:FlowDirection.LeftToRight};
+        FlowDirection=code ? FlowDirection.LeftToRight : Direction(value)};
+    static void AddInlines(InlineCollection target,string text)
+    {
+        foreach(var span in Regex.Split(text,@"(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)"))
+        {
+            if(span.StartsWith("**") && span.EndsWith("**") && span.Length>4)target.Add(new Bold(new Run(span[2..^2])));
+            else if(span.StartsWith("`") && span.EndsWith("`") && span.Length>2)
+                target.Add(new Run(span[1..^1]){FontFamily=new FontFamily("Consolas"),Foreground=Brushes.Plum,FlowDirection=FlowDirection.LeftToRight});
+            else if(span.StartsWith('*')&&span.EndsWith('*')&&span.Length>2)target.Add(new Italic(new Run(span[1..^1])));
+            else target.Add(new Run(span));
+        }
+    }
+
     static RichTextBox Paragraphs(string text)
     {
-        var document=new FlowDocument {PagePadding=new Thickness(0),FontSize=14,LineHeight=21};
-        foreach(string line in text.Split('\n')){
-            var paragraph=new Paragraph {Margin=new Thickness(0,0,0,2),FlowDirection=Regex.IsMatch(line,@"^[^a-zA-Z\p{IsArabic}]*[\p{IsArabic}]")?FlowDirection.RightToLeft:FlowDirection.LeftToRight};
-            string display=line.StartsWith("- " )?"•  "+line[2..]:line;
-            foreach(var span in Regex.Split(display,@"(\*\*[^*]+\*\*|`[^`]+`)")){
-                if(span.StartsWith("**") && span.EndsWith("**") && span.Length>4)paragraph.Inlines.Add(new Bold(new Run(span[2..^2])));
-                else if(span.StartsWith("`") && span.EndsWith("`") && span.Length>2)paragraph.Inlines.Add(new Run(span[1..^1]){FontFamily=new FontFamily("Consolas"),Foreground=Brushes.Plum});
-                else paragraph.Inlines.Add(new Run(span));
+        var document=new FlowDocument {PagePadding=new Thickness(0),FontSize=14,LineHeight=22,FontFamily=new FontFamily("Segoe UI Variable, Segoe UI, Tahoma")};
+        System.Windows.Documents.List? list=null;
+        bool numbered=false;
+        foreach(string line in text.Split('\n'))
+        {
+            var marker=Regex.Match(line,@"^\s*(?<marker>[-+*]|\d{1,5}[.)])\s+(?<body>.+)$");
+            string value=marker.Success?marker.Groups["body"].Value:line;
+            var flow=Direction(value);
+            var paragraph=new Paragraph {Margin=new Thickness(0,0,0,string.IsNullOrWhiteSpace(value)?5:2),FlowDirection=flow};
+            AddInlines(paragraph.Inlines,value);
+            if(!marker.Success){document.Blocks.Add(paragraph);list=null;continue;}
+            bool isNumber=char.IsDigit(marker.Groups["marker"].Value[0]);
+            if(list is null || isNumber!=numbered || list.FlowDirection!=flow)
+            {
+                numbered=isNumber;
+                list=new System.Windows.Documents.List
+                {
+                    MarkerStyle=numbered?TextMarkerStyle.Decimal:TextMarkerStyle.Disc,MarkerOffset=4,
+                    Padding=flow==FlowDirection.RightToLeft?new Thickness(0,0,22,0):new Thickness(22,0,0,0),
+                    FlowDirection=flow,Margin=new Thickness(0,3,0,5)
+                };
+                if(numbered)list.StartIndex=Math.Max(1,int.Parse(marker.Groups["marker"].Value[..^1]));
+                document.Blocks.Add(list);
             }
-            document.Blocks.Add(paragraph);
+            list.ListItems.Add(new ListItem(paragraph));
         }
         return new RichTextBox(document){IsReadOnly=true,Foreground=Brushes.WhiteSmoke,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0)};
     }
@@ -54,17 +85,21 @@ internal static class ChatOutput
                 Download("Save "+ext.ToUpperInvariant()+"…","output."+ext,content);
             }else if(line.Contains('|') && i+1<lines.Length && lines[i+1].Contains('|') && Cells(lines[i+1]).All(c=>Regex.IsMatch(c,@"^:?-{3,}:?$"))){
                 Flush();var rows=new List<string[]>{Cells(line)};i++;
-                while(i+1<lines.Length && lines[i+1].Contains('|'))rows.Add(Cells(lines[++i]));
-                var grid=new Grid();int n=rows.Max(r=>r.Length);
+                while(i+1<lines.Length && lines[i+1].Contains('|') && Cells(lines[i+1]).Length==rows[0].Length)rows.Add(Cells(lines[++i]));
+                var grid=new Grid{FlowDirection=Direction(string.Join(" ",rows[0]))};int n=rows[0].Length;
                 for(int c=0;c<n;c++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto,MaxWidth=310});
                 for(int r=0;r<rows.Count;r++){
                     grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
                     for(int c=0;c<rows[r].Length;c++){
-                        var cell=new Border{Padding=new Thickness(9,5,9,5),Background=r==0?new SolidColorBrush(Color.FromRgb(47,43,57)):Brushes.Transparent,BorderBrush=new SolidColorBrush(Color.FromRgb(58,57,65)),BorderThickness=new Thickness(0,0,0,.5),Child=new TextBlock{Text=rows[r][c],TextWrapping=TextWrapping.Wrap,FontWeight=r==0?FontWeights.SemiBold:FontWeights.Normal}};
+                        var body=new TextBlock{TextWrapping=TextWrapping.Wrap,FlowDirection=Direction(rows[r][c]),FontWeight=r==0?FontWeights.SemiBold:FontWeights.Normal};
+                        AddInlines(body.Inlines,rows[r][c]);
+                        var cell=new Border{Padding=new Thickness(10,7,10,7),
+                            Background=r==0?new SolidColorBrush(Color.FromRgb(64,51,80)):r%2==0?new SolidColorBrush(Color.FromRgb(38,31,48)):Brushes.Transparent,
+                            BorderBrush=new SolidColorBrush(Color.FromRgb(71,61,83)),BorderThickness=new Thickness(0,0,.5,.5),Child=body};
                         Grid.SetRow(cell,r);Grid.SetColumn(cell,c);grid.Children.Add(cell);
                     }
                 }
-                view.Children.Add(new ScrollViewer{Content=grid,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled});
+                view.Children.Add(new ScrollViewer{Content=grid,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled,Margin=new Thickness(0,5,0,4)});
                 Download("Export table · CSV…","table.csv",Csv(rows));
             }else if(Regex.IsMatch(line,@"^#{1,6} ")){
                 Flush();var heading=Text(line.TrimStart('#',' '));heading.FontWeight=FontWeights.SemiBold;heading.FontSize=17;view.Children.Add(heading);

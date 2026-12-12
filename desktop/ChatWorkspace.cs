@@ -32,9 +32,11 @@ public partial class StudioWindow
         foreach(var (title,command) in items)
         {
             var icon=title switch {
-                "Rhino + Revit"=>"flow", "New conversation"=>"chat", "Attach reference or render"=>"attach",
-                "Developer documentation"=>"book",
-                "Capture viewport" or "Inspect document"=>"build", _=>"apps"
+                "Rhino + Revit" or Workspace.CadRhino=>"flow",
+                "Model and API settings"=>"settings", "Studio settings"=>"account",
+                "Connection guide" or "Developer documentation"=>"book",
+                "Export conversation…"=>"export", "Choose output folder…"=>"folder",
+                "Capture viewport"=>"camera", "Inspect document"=>"search", _=>"apps"
             };
             var row=new StackPanel{Orientation=Orientation.Horizontal};
             row.Children.Add(new StudioGlyph{Kind=icon});
@@ -46,10 +48,18 @@ public partial class StudioWindow
         }
         popup.IsOpen=true;
     }
-    void WorkspaceMenu(object s,RoutedEventArgs e){ ShowChat(); Menu((Button)s,
-        ("Rhino + Revit",()=>{if(!busy && !voice.Recording) Host.SelectedItem=Host.Items.Cast<ListBoxItem>().First(i=>Equals(i.Tag,"Both"));}),("New conversation",()=>Clear(s,e)),("Export conversation…",()=>ExportThread(s,e)),("Choose output folder…",ChooseFolder),
-        ("Developer documentation",()=>DocsClick(s,e))); }
-    void StudioMenu(object s,RoutedEventArgs e)=>OpenStudioPage("Studio account");
+    void WorkspaceMenu(object s,RoutedEventArgs e)
+    {
+        ShowChat();
+        Menu((Button)s,
+            ("Model and API settings",()=>ProviderMenu(s,e)),
+            ("Studio settings",()=>StudioMenu(s,e)),
+            ("Export conversation…",()=>ExportThread(s,e)),
+            ("Choose output folder…",ChooseFolder),
+            ("Connection guide",()=>OpenConnectionGuide(s,e)),
+            ("Developer documentation",()=>DocsClick(s,e)));
+    }
+    void StudioMenu(object s,RoutedEventArgs e)=>OpenStudioPage("Studio settings");
     void OpenLink(string url){try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception ex){Status.Text=ex.Message;}}
     void ChooseFolder(){var dialog=new OpenFolderDialog{Title="Choose the default folder for this session"};if(dialog.ShowDialog(this)==true){outputFolder=dialog.FolderName;Status.Text="Output folder · "+outputFolder;}}
     void SaveText(string filename,string content)
@@ -64,7 +74,7 @@ public partial class StudioWindow
         foreach(var m in history){
             var role=(string?)m?["role"];
             if(role=="system")continue;
-            var content=m?["content"] is JsonArray parts?string.Join("\n",parts.Select(p=>(string?)p?["type"]=="text"?(string?)p?["text"]:(string?)p?["type"]=="file"?"[PDF: "+(string?)p?["file"]?["filename"]+"]":"[Reference image]")):m?["content"]?.ToString();
+            var content=m is null?"":ChatArchive.DisplayText(m);
             if(!string.IsNullOrEmpty(content))doc.AppendLine("\n## "+role+"\n").AppendLine(content);
         }
         SaveText("conversation.md",doc.ToString());
@@ -85,28 +95,60 @@ public partial class StudioWindow
     async void RefreshModelsClick(object sender,RoutedEventArgs e)=>await RefreshModels();
     void ConfirmModels(object sender,RoutedEventArgs e)
     {
-        var next=new Preferences.Models(ChatModel.Text.Trim(),BuildModel.Text.Trim());
-        if(next.Chat.Length==0 || next.Build.Length==0){ModelTestStatus.Text="Choose both models before confirming.";return;}
-        try{Preferences.SaveModels(next);chosen=next;Settings.IsExpanded=false;Status.Text="Models saved · "+chosen.Chat+" / "+chosen.Build;}
+        var next=ModelPicker.Selection(ChatModel,BuildModel);
+        var problem=modelCatalog==null ? "Refresh the OpenRouter catalog before confirming models." : modelCatalog.Validate(next);
+        if(problem!=null){ModelTestStatus.Text=problem;return;}
+        try{preferences.SaveModels(next);chosen=next;Settings.IsExpanded=false;Status.Text="Models saved · "+chosen.Chat+" / "+chosen.Build;}
         catch(Exception ex){ModelTestStatus.Text=ex.Message;}
     }
-    static string[] Recent(IEnumerable<RouterModel> catalog)=>catalog
-        .Where(m=>m.Id.StartsWith("anthropic/") || m.Id.StartsWith("openai/") || m.Id.StartsWith("google/"))
-        .GroupBy(m=>m.Id.Split('/')[0]).SelectMany(group=>group.Take(3)).OrderByDescending(m=>m.Created).Select(m=>m.Id).ToArray();
-    bool loadingModels;
-    async Task RefreshModels()
+
+    RouterModelCatalog? modelCatalog;
+
+    void BrowseModelCatalog(object sender,RoutedEventArgs e)
     {
-        if(loadingModels)return;
-        loadingModels=true;
+        bool browseAll=BrowseAllCatalogModels.IsChecked==true;
+        SettingsCatalogSearchRow.Visibility=browseAll ? Visibility.Visible : Visibility.Collapsed;
+        UpdateCatalogOptions();
+        if(browseAll)SettingsCatalogSearch.Focus();
+    }
+
+    void FilterModelCatalog(object sender,TextChangedEventArgs e)=>UpdateCatalogOptions();
+
+    void UpdateCatalogOptions()
+    {
+        if(modelCatalog==null)return;
+        bool browseAll=BrowseAllCatalogModels.IsChecked==true;
+        var chat=modelCatalog.Options(build:false,browseAll,SettingsCatalogSearch.Text);
+        var build=modelCatalog.Options(build:true,browseAll,SettingsCatalogSearch.Text);
+        ModelPicker.Update(ChatModel,chat);
+        ModelPicker.Update(BuildModel,build);
+        ModelCatalogHelp.Text=browseAll
+            ? $"{chat.Length} Chat models · {build.Length} Build models"
+            : "Recommended models for your key. Build requires tool calling.";
+    }
+
+    Task? modelLoadTask;
+
+    Task RefreshModels()
+    {
+        if (modelLoadTask == null || modelLoadTask.IsCompleted)
+            modelLoadTask = LoadModelCatalog();
+        return modelLoadTask;
+    }
+
+    async Task<bool> ModelSupportsVision(string id)
+    {
+        if (modelCatalog == null) await RefreshModels();
+        return modelCatalog?.SupportsVision(id) == true;
+    }
+
+    async Task LoadModelCatalog()
+    {
         ModelTestStatus.Text="Loading the OpenRouter catalog…";
         try {
-            var models=await RouterAccess.Models(apiKey);
-            string chat=ChatModel.Text, build=BuildModel.Text;
-            ChatModel.ItemsSource=Recent(models);
-            BuildModel.ItemsSource=Recent(models.Where(m=>m.Tools));
-            ChatModel.Text=chat; BuildModel.Text=build;
-            ModelTestStatus.Text="Latest OpenAI, Anthropic and Google models. Manual IDs are also supported.";
-        }catch(Exception ex){ModelTestStatus.Text=ex.Message+" You can still enter a model ID manually.";}
-        finally{loadingModels=false;}
+            modelCatalog=new RouterModelCatalog(await RouterAccess.Models(apiKey));
+            UpdateCatalogOptions();
+            ModelTestStatus.Text="";
+        }catch(Exception ex){ModelTestStatus.Text=ex.Message;}
     }
 }

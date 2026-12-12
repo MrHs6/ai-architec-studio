@@ -19,7 +19,7 @@ public sealed class InspectContext : IExternalCommand
 
         var document = uiDocument.Document;
         var selection = uiDocument.Selection.GetElementIds();
-        var details = selection.OrderBy(id => id.Value).Take(20)
+        var details = selection.Take(20)
             .Select(document.GetElement)
             .Where(element => element != null)
             .Select(element => $"{element.Category?.Name ?? "Element"} · {element.Name} · {element.UniqueId}");

@@ -17,7 +17,8 @@ internal sealed record ApplicationCatalog(string Name,string Mark,string Color,s
         new("InDesign","Id","#FF92C0","InDesign scripting · layout layers","https://developer.adobe.com/indesign/uxp/",["Automatic","2025","2026"]),
         new("FreeCAD","Fc","#90B9DF","Parametric CAD · document and mesh tools","https://www.freecad.org/",["Automatic","1.x"]),
         new("Maya","Ma","#7CD4C5","Maya Python API · editable meshes","https://help.autodesk.com/view/MAYAUL/2025/ENU/",["Automatic","2025","2026","2027"]),
-        new("Both","⇄","#C3A5FF","Revit wall axes to Rhino curves","https://ai-arch.ir/home",["Automatic"])
+        new("Both","⇄","#C3A5FF","Revit wall axes to Rhino curves","https://ai-arch.ir/home",["Automatic"]),
+        new(Workspace.CadRhino,"⇄","#D8BCFF","AutoCAD plan to editable Rhino curves","https://ai-arch.ir/studio",["Automatic"])
     ];
     internal static ApplicationCatalog? Find(string name)=>All.FirstOrDefault(a=>a.Name==name);
 }

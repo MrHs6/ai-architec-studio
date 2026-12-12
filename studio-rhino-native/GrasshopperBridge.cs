@@ -31,14 +31,23 @@ public static class GrasshopperBridge
     {
         var c=(IGH_Component)Instances.ComponentServer.EmitObject(proxy.Guid);
         return new { component_id=proxy.Guid,name=c.Name,description=c.Description,category=c.Category,subcategory=c.SubCategory,
+            library=Path.GetFileName(proxy.Location),automation="graph_component",
             inputs=c.Params.Input.Select((p,i)=>new {index=i,name=p.Name,type=p.TypeName,access=p.Access.ToString(),optional=p.Optional}),
             outputs=c.Params.Output.Select((p,i)=>new {index=i,name=p.Name,type=p.TypeName}) };
     }
-    public static object Search(string query,int limit)
+    public static object Search(string query,int limit,int offset=0,bool includeInstalled=false)
     {
-        if(query.Length>120 || limit is <1 or >80)throw new ArgumentException("Use a query of at most 120 characters and limit 1–80.");
-        var matches=Catalog.Where(p=>string.IsNullOrWhiteSpace(query) || (p.Desc.Name+" "+p.Desc.NickName+" "+p.Desc.Category+" "+p.Desc.Description).Contains(query,StringComparison.OrdinalIgnoreCase)).OrderBy(p=>p.Desc.Name).ToArray();
-        return new {components=matches.Take(limit).Select(Describe).ToArray(),total=matches.Length,truncated=matches.Length>limit,policy="Built-in geometry/math libraries only. No scripts, clusters, file/network IO or third-party components."};
+        if(query.Length>120 || limit is <1 or >80 || offset < 0)
+            throw new ArgumentException("Use a query of at most 120 characters, a nonnegative offset and limit 1–80.");
+        var installed=Instances.ComponentServer.ObjectProxies.Where(p=>!p.Obsolete).ToArray();
+        var matches=(includeInstalled?installed:installed.Where(Allowed)).Where(p=>string.IsNullOrWhiteSpace(query) ||
+            (p.Desc.Name+" "+p.Desc.NickName+" "+p.Desc.Category+" "+p.Desc.SubCategory+" "+p.Desc.Description+" "+Path.GetFileName(p.Location)).Contains(query,StringComparison.OrdinalIgnoreCase))
+            .OrderBy(p=>p.Desc.Name,StringComparer.OrdinalIgnoreCase).ThenBy(p=>p.Guid).ToArray();
+        return new {components=matches.Skip(offset).Take(limit).Select(p=>Allowed(p)?Describe(p):new {
+                component_id=p.Guid,name=p.Desc.Name,description=p.Desc.Description,category=p.Desc.Category,subcategory=p.Desc.SubCategory,
+                library=Path.GetFileName(p.Location),automation="inventory_only" }).ToArray(),
+            installed_count=installed.Length,automatable_count=installed.Count(Allowed),total=matches.Length,
+            next_offset=offset < matches.Length-limit?(int?)(offset+limit):null,truncated=offset < matches.Length-limit };
     }
     public static object PlanningCatalog()
     {
@@ -59,6 +68,49 @@ public static class GrasshopperBridge
         return new {active_definition_id=active?.RuntimeID,definitions=Instances.DocumentServer.Select(d=>new {definition_id=d.RuntimeID,name=d.DisplayName,editable=Managed.TryGetValue(d.RuntimeID,out var m)&&m.RhinoId==id,node_count=d.ObjectCount}).ToArray(),
             active=active is null?null:new {definition_id=active.RuntimeID,enabled=active.Enabled,last_recipe=Managed.TryGetValue(active.RuntimeID,out var managed)&&managed.RhinoId==id?managed.Recipe:null,nodes=active.Objects.Take(200).Select(n=>new {node_id=n.InstanceGuid,component_id=n.ComponentGuid,name=n.Name,nickname=n.NickName,x=n.Attributes.Pivot.X,y=n.Attributes.Pivot.Y,slider=n is GH_NumberSlider slider?new {value=slider.CurrentValue,minimum=slider.Slider.Minimum,maximum=slider.Slider.Maximum}:null,ports=Ports(n),messages=Messages(n)}).ToArray(),truncated=active.ObjectCount>200},
             workflow="Build/update with grasshopper_definition. Existing non-bridge definitions are inspected only. Use the receipt's definition_id to update a bridge-created graph. Save .gh through Grasshopper normally."};
+    }
+
+    public static object? ActiveDocument()
+    {
+        var active=Instances.ActiveCanvas?.Document;
+        return active is null ? null : new {definition_id=active.RuntimeID,document=active.DisplayName,
+            file=active.IsFilePathDefined ? active.FilePath : null};
+    }
+
+    public static object Export(uint id,ulong definitionId,string path)
+    {
+        var active=Instances.ActiveCanvas?.Document;
+        if(active is null || active.RuntimeID!=definitionId)
+            throw new InvalidOperationException("The active Grasshopper definition changed. Inspect it again.");
+        if(!Archive(active).WriteToFile(path,false,false))
+            throw new IOException("Grasshopper could not write a copy of the active definition.");
+        return new {path,document_id=id,definition_id=definitionId,bytes=new FileInfo(path).Length};
+    }
+
+    public static object ReadOutput(ulong definitionId, Guid nodeId, int outputIndex, int offset)
+    {
+        var active=Instances.ActiveCanvas?.Document;
+        if(active is null || active.RuntimeID!=definitionId)
+            throw new InvalidOperationException("The active Grasshopper definition changed. Inspect it again.");
+        if(active.SolutionDepth>0)throw new InvalidOperationException("Wait for the current Grasshopper solution.");
+        if(outputIndex<0 || offset<0)throw new ArgumentException("Supply nonnegative output and branch indices.");
+        var node=active.Objects.FirstOrDefault(o=>o.InstanceGuid==nodeId)
+            ?? throw new ArgumentException("Choose a node from the active definition.");
+        var output=Output(node,outputIndex);
+        var data=output.VolatileData;
+        const int pageSize=20;
+        var branches=data.Paths.Skip(offset).Take(pageSize).Select(path=>
+        {
+            var branch=data.get_Branch(path);
+            return new {path=path.Indices, count=branch.Count, samples=branch.Cast<object?>().Take(12).Select(item=>
+            {
+                var value=item?.ToString();
+                return value?.Length>500?value[..500]:value;
+            }).ToArray()};
+        }).ToArray();
+        return new {definition_id=definitionId,node_id=nodeId,output=outputIndex,name=output.Name,
+            branch_count=data.PathCount,item_count=output.VolatileDataCount,branches,
+            next_offset=offset<data.PathCount-pageSize?(int?)(offset+pageSize):null,messages=Messages(node)};
     }
     private static object Messages(IGH_DocumentObject n)=>n is IGH_ActiveObject a?new {errors=a.RuntimeMessages(GH_RuntimeMessageLevel.Error).ToArray(),warnings=a.RuntimeMessages(GH_RuntimeMessageLevel.Warning).ToArray()}:new {errors=Array.Empty<string>(),warnings=Array.Empty<string>()};
     internal static GrasshopperPrepared Prepare(RhinoDoc rhino,ActionPlan plan)

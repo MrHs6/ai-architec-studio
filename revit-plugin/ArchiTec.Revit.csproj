@@ -1,12 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <RevitYear Condition="'$(RevitYear)' == ''">2025</RevitYear>
+    <TargetFramework Condition="'$(RevitFramework)' != ''">$(RevitFramework)</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == '' and $(RevitYear) &lt; 2025">net48</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == '' and $(RevitYear) &gt;= 2027">net10.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net8.0-windows</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <RevitDir Condition="'$(RevitDir)' == ''">$(ProgramW6432)\Autodesk\Revit 2025</RevitDir>
+    <CopyLocalLockFileAssemblies Condition="'$(TargetFramework)' == 'net48'">true</CopyLocalLockFileAssemblies>
+    <RevitDir Condition="'$(RevitDir)' == ''">$(ProgramW6432)\Autodesk\Revit $(RevitYear)</RevitDir>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="Microsoft.CSharp" />
+    <PackageReference Include="System.Text.Json" Version="8.0.6" />
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="RevitAPI" HintPath="$(RevitDir)\RevitAPI.dll" Private="false" />
     <Reference Include="RevitAPIUI" HintPath="$(RevitDir)\RevitAPIUI.dll" Private="false" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../shared/ProjectInventory.cs" Link="ProjectInventory.cs" /></ItemGroup>
 </Project>

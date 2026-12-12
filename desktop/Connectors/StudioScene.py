@@ -1,8 +1,10 @@
 """Run this connector from Blender's Text Editor or 3ds Max's Run Script."""
 import json
+import math
 import os
 import time
 import uuid
+from itertools import islice
 from pathlib import Path
 
 try:
@@ -34,12 +36,63 @@ except ImportError:
         except ImportError:
             from PySide.QtCore import QTimer
 
-base = Path(os.environ["LOCALAPPDATA"]) / "AIArchiTec" / "Sessions" / host / str(os.getpid())
+studio_root = Path(os.environ["LOCALAPPDATA"]) / "AIArchiTec"
+base = studio_root / "Sessions" / host / str(os.getpid())
 base.mkdir(parents=True, exist_ok=True)
-(base / "host.json").write_text(json.dumps(dict(pid=os.getpid(), version=version)))
+(base / "host.json").write_text(json.dumps(dict(pid=os.getpid(), version=version)), encoding="utf-8")
 receipts = {}
 active_document = None
 document_token = None
+last_status = None
+
+
+def max_document():
+    filename = str(rt.maxFileName)
+    view = rt.viewport.getType()
+    view_name = str(view).lstrip("#") if view else None
+    if view_name and view_name.startswith("view_"):
+        view_name = view_name[5:]
+    if view_name == "persp_user":
+        view_name = "perspective"
+    elif view_name == "iso_user":
+        view_name = "orthographic"
+    return dict(document=filename or "Untitled", file=os.path.join(str(rt.maxFilePath), filename) if filename else "",
+                view=view_name.replace("_", " ").capitalize() if view_name else None)
+
+
+def max_analysis():
+    selected_count = int(rt.selection.count)
+    source = rt.selection if selected_count else rt.geometry
+    source_count = int(source.count)
+    samples = []
+    world = rt.Matrix3(1)
+    for node in islice(source, 24):
+        bounds = None
+        try:
+            low, high = rt.nodeGetBoundingBox(node, world)
+            dimensions = [float(getattr(high, axis) - getattr(low, axis)) for axis in ("x", "y", "z")]
+            if all(math.isfinite(value) and value >= 0 for value in dimensions):
+                bounds = dimensions
+        except (RuntimeError, ValueError):
+            pass
+        samples.append(dict(name=str(node.name), type=str(rt.classOf(node)), bounds_xyz_system_units=bounds))
+    return dict(scene_object_count=int(rt.objects.count), selection_count=selected_count,
+                sample_scope="selection" if selected_count else "scene geometry",
+                sample_truncated=source_count > len(samples), samples=samples)
+
+
+def publish_max_status():
+    global last_status
+    status = dict(schema=1, pid=os.getpid(), edition=version, **max_document())
+    if status != last_status:
+        folder = studio_root / "HostContext" / host
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / (str(os.getpid()) + ".json")
+        temp = path.with_suffix(".tmp")
+        temp.write_text(json.dumps(status), encoding="utf-8")
+        temp.replace(path)
+        last_status = status
+
 
 def execute(command, args):
     global active_document, document_token
@@ -61,13 +114,19 @@ def execute(command, args):
         doc = str(scene.as_pointer()) + ":" + str(scene.session_uid) if hasattr(scene,"session_uid") else str(scene.as_pointer()) + ":" + bpy.data.filepath
         selected = [o.name for o in bpy.context.selected_objects]
     else:
-        doc = str(rt.maxFilePath) + str(rt.maxFileName) + ":" + str(rt.getHandleByAnim(rt.rootNode))
-        selected = [o.name for o in rt.selection]
+        doc = str(os.getpid()) + ":" + document_token + ":" + str(rt.maxFilePath) + str(rt.maxFileName)
+        selected = [str(o.name) for o in islice(rt.selection, 100)]
     if command == "get_context":
-        return dict(document_id=doc, host=host, version=version, selected=selected, units="mm" if host == "FreeCAD" else "cm" if host == "Maya" else "native scene coordinates")
+        context = dict(document_id=doc, process_id=os.getpid(), host=host, version=version, selected=selected,
+                       units="mm" if host == "FreeCAD" else "cm" if host == "Maya" else "native scene coordinates")
+        if host == "3ds Max":
+            context.update(max_document())
+            context.update(analysis=max_analysis(), system_unit=str(rt.units.SystemType),
+                           system_unit_scale=float(rt.units.SystemScale))
+        return context
+    if args.get("document_id") != doc:
+        raise ValueError("The active document changed. Inspect it again before editing or exporting.")
     if host == "3ds Max" and command in ("save_copy","export_obj","render_png"):
-        if args["document_id"] != doc:
-            raise ValueError("Active document changed")
         key = (doc, str(uuid.UUID(args["request_id"])), command)
         if key in receipts:
             return receipts[key]
@@ -87,8 +146,8 @@ def execute(command, args):
             raise ValueError("Host produced no output file")
         receipts[key] = dict(path=str(path), bytes=path.stat().st_size)
         return receipts[key]
-    if command != "create_mesh" or args["document_id"] != doc:
-        raise ValueError("Inspect the active scene first.")
+    if command != "create_mesh":
+        raise ValueError("Unsupported scene command.")
     token = (doc,str(uuid.UUID(args["request_id"])))
     if token in receipts:
         return receipts[token]
@@ -139,6 +198,12 @@ def execute(command, args):
 
 def tick():
     (base / "heartbeat").touch()
+    if host == "3ds Max":
+        try:
+            publish_max_status()
+        except (OSError, RuntimeError):
+            # Keep processing requests when the context strip cannot be updated.
+            pass
     for p in list(base.glob("*.req"))[:4]:
         out = p.with_suffix(".out")
         if out.exists(): continue
@@ -149,9 +214,12 @@ def tick():
         except Exception as exc:
             reply = dict(error=str(exc))
         temp = p.with_suffix(".pending")
-        temp.write_text(json.dumps(reply))
+        temp.write_text(json.dumps(reply), encoding="utf-8")
         temp.replace(out)
-        p.unlink(missing_ok=True)
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass
     return 0.35
 
 if host == "Blender":
@@ -161,6 +229,19 @@ if host == "Blender":
     bpy.app.timers.register(tick, persistent=True)
 else:
     import builtins
+    if host == "3ds Max":
+        def max_scene_changed():
+            global document_token
+            document_token = str(uuid.uuid4())
+            receipts.clear()
+        max_scene_changed()
+        builtins._architec_studio_max_scene_changed = max_scene_changed
+        callback_id = rt.Name("ArchiTecStudioScene")
+        rt.callbacks.removeScripts(id=callback_id)
+        for event in ("filePostOpen", "systemPostNew", "systemPostReset"):
+            rt.callbacks.addScript(rt.Name(event),
+                                   'python.Execute "import builtins; builtins._architec_studio_max_scene_changed()"',
+                                   id=callback_id)
     if host == "Maya":
         def scene_changed(*_):
             global document_token

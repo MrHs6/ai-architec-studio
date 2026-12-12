@@ -95,6 +95,10 @@ public static class GeometryEngine
                         break;
                     case "create_line":
                         geometry = new LineCurve(Pt(p.GetProperty("start"),factor),Pt(p.GetProperty("end"),factor)); break;
+                    case "create_primitive":
+                        geometry = Primitives.Create(p,factor); break;
+                    case "create_subd_box":case "create_subd_from_mesh":case "create_subd_refined":case "create_subd_conversion":
+                        geometry=SubDWorkflow.Create(a.Tool,p,factor,id==Guid.Empty?null:shadow[id]);break;
                     case "create_loft": case "create_mesh": case "create_extrusion":
                         geometry=SurfaceTools.Create(a.Tool,p,factor,doc.ModelAbsoluteTolerance);break;
                     case "create_boolean":case "create_sweep":case "create_revolve":case "create_pipe":case "create_offset":case "create_geometry":
@@ -157,7 +161,7 @@ public static class GeometryEngine
                 if (geometry is not null)
                 {
                     var b = geometry.GetBoundingBox(true);
-                    if (!geometry.IsValid || !b.IsValid || b.Diagonal.Length < doc.ModelAbsoluteTolerance || b.Diagonal.Length / RhinoMath.UnitScale(UnitSystem.Meters, doc.ModelUnitSystem) > 200000)
+                    if (!geometry.IsValid || !b.IsValid || (geometry is not Point && b.Diagonal.Length < doc.ModelAbsoluteTolerance) || b.Diagonal.Length / RhinoMath.UnitScale(UnitSystem.Meters, doc.ModelUnitSystem) > 200000)
                     { geometry.Dispose(); throw new ArgumentException("Invalid, sub-tolerance or excessively large geometry."); }
                 }
                 prepared.Steps.Add(new PreparedAction(a.Tool,p.Clone(),id,geometry,layer));

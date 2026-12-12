@@ -5,6 +5,8 @@ using System.Text.Json.Nodes;
 namespace Studio;
 internal static class SceneHost
 {
+    static string ProcessName(string host)=>host=="3ds Max"?"3dsmax":host;
+
     internal static bool Supports(string host)=>host.Split(" · ")[0] is "Blender" or "SketchUp" or "3ds Max" or "FreeCAD" or "Maya";
     internal static JsonArray Tools(string host)
     {
@@ -18,38 +20,68 @@ internal static class SceneHost
         }
         return tools;
     }
-    internal static async Task<JsonNode> Call(string target,string command,JsonNode args)
+    internal static async Task<JsonNode> Call(string target,string command,JsonNode args,int? preferredProcessId=null)
     {
         if(!Tools(target).Any(tool=>(string?)tool!["name"]==command))throw new IOException("Unknown scene tool.");
         var parts=target.Split(" · ");
         var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AIArchiTec","Sessions",parts[0]);
         var dirs=Directory.Exists(root)?Directory.GetDirectories(root):[];
-        var live=new List<string>();
+        var live=new List<(int Pid,string Directory)>();
         foreach(var dir in dirs){
             try{
-                var meta=JsonNode.Parse(File.ReadAllText(Path.Combine(dir,"host.json"))) as JsonObject;
+                var metaPath=Path.Combine(dir,"host.json");
+                var meta=JsonNode.Parse(File.ReadAllText(metaPath)) as JsonObject;
                 if(meta?["version"] is not JsonValue versionValue || meta["pid"] is not JsonValue pidValue || !pidValue.TryGetValue<int>(out int pid))continue;
+                if(!int.TryParse(Path.GetFileName(dir),out int directoryPid) || directoryPid!=pid)continue;
                 var version=versionValue.ToString();
-                if(parts.Length>1 && version.Split('.')[0]!=parts[1].Replace(".x",""))continue;
+                if(parts.Length>1 && parts[1]!="Automatic" && version!=parts[1] &&
+                    !version.StartsWith(parts[1].Replace(".x","")+".",StringComparison.Ordinal) &&
+                    !(parts[1].EndsWith(".x",StringComparison.Ordinal) && version==parts[1][..^2]))continue;
                 using var process=Process.GetProcessById(pid);
-                if(!process.HasExited && (DateTime.UtcNow-File.GetLastWriteTimeUtc(Path.Combine(dir,"heartbeat"))).TotalSeconds<12)live.Add(dir);
-            }catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException or FormatException){}
+                if(!process.HasExited && process.ProcessName.Equals(ProcessName(parts[0]),StringComparison.OrdinalIgnoreCase) &&
+                    File.GetLastWriteTimeUtc(metaPath)>=process.StartTime.ToUniversalTime().AddSeconds(-1) &&
+                    (DateTime.UtcNow-File.GetLastWriteTimeUtc(Path.Combine(dir,"heartbeat"))).TotalSeconds<12)live.Add((pid,dir));
+            }catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException or FormatException or System.ComponentModel.Win32Exception or UnauthorizedAccessException){}
         }
-        if(live.Count!=1)throw new IOException("Load the bundled Studio connector in one matching application session. See the connector folder.");
-        var path=Path.Combine(live[0],Guid.NewGuid().ToString("N"));
+        if(live.Count==0)throw new IOException($"No active {parts[0]} bridge. Install or update its connector, reopen the application, and open a model.");
+        if(command!="get_context" && (parts[0] is "SketchUp" or "3ds Max") &&
+            args["document_id"] is JsonValue doc && doc.TryGetValue<string>(out string? document) &&
+            int.TryParse(document?.Split(':',2)[0],out int documentPid))
+            preferredProcessId=documentPid;
+        var selected=preferredProcessId is int requestedPid?live.Find(item=>item.Pid==requestedPid):default;
+        if(preferredProcessId.HasValue && selected.Pid==0)throw new IOException("The original design session is unavailable. Inspect the active document again.");
+        if(selected.Pid==0 && live.Count==1)selected=live[0];
+        if(selected.Pid==0){
+            var processes=Process.GetProcessesByName(ProcessName(parts[0]));
+            try {
+                int? frontmost=HostWindows.Frontmost(processes.Where(p=>live.Any(item=>item.Pid==p.Id)));
+                selected=live.Find(item=>item.Pid==frontmost);
+            }
+            finally { foreach(var process in processes) process.Dispose(); }
+        }
+        if(selected.Pid==0)throw new IOException($"Multiple {parts[0]} sessions are connected. Select a version or keep one matching session open.");
+        var path=Path.Combine(selected.Directory,Guid.NewGuid().ToString("N"));
         var request=Wire.Node(new{command,args,expires=DateTimeOffset.UtcNow.AddSeconds(20).ToUnixTimeSeconds()}).ToJsonString();
         if(request.Length>2_000_000)throw new IOException("Mesh request exceeds 2 MB.");
-        await File.WriteAllTextAsync(path+".tmp",request);
-        File.Move(path+".tmp",path+".req");
         try{
-            for(int i=0;i<(command=="render_png"?1500:120);i++){
+            await File.WriteAllTextAsync(path+".tmp",request);
+            File.Move(path+".tmp",path+".req");
+            for(int i=0;i<(command=="render_png"?1500:command=="get_context"?30:120);i++){
                 if(File.Exists(path+".out")){
-                    var result=JsonNode.Parse(await File.ReadAllTextAsync(path+".out"))!;
-                    return Wire.Text(result.ToJsonString(),result["error"]!=null);
+                    var result=JsonNode.Parse(await File.ReadAllTextAsync(path+".out")) as JsonObject
+                        ?? throw new IOException("The connector returned an invalid scene response.");
+                    if(result["error"] is JsonValue error) return Wire.Text(error.ToString(),true);
+                    if(command=="get_context")result["process_id"]=selected.Pid;
+                    return Wire.Text(result.ToJsonString());
                 }
                 await Task.Delay(200);
             }
-            throw new IOException("Host timed out. Inspect the scene before retrying.");
-        }finally{File.Delete(path+".req");File.Delete(path+".out");}
+            throw new IOException(command=="get_context"
+                ?$"{parts[0]} opened a bridge but did not answer. Close any host dialogs or update the connector, then try again."
+                :"Host timed out. Inspect the scene before retrying.");
+        }finally{
+            foreach(var ext in new[]{".tmp",".req",".out"})
+                try{File.Delete(path+ext);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
     }
 }

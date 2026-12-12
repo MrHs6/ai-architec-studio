@@ -45,8 +45,10 @@ public sealed record ModelCatalog(List<ModelDescriptor> Models);
 
 public static class PlanValidator
 {
-    public static readonly string[] Tools = ["create_building", "create_box", "create_line", "create_polyline", "create_curve",
-        "create_loft", "create_mesh", "create_extrusion", "create_boolean", "create_sweep", "create_revolve", "create_pipe", "create_offset", "create_geometry", "extrude_curve", "move_object", "scale_object", "rotate_object", "copy_object", "set_visibility", "create_layer", "select_objects", "delete_objects", "get_object_properties", GrasshopperPlan.Tool];
+    public static readonly string[] Tools = ["create_building", "create_box", "create_line", "create_polyline", "create_curve", "create_primitive",
+        "create_loft", "create_mesh", "create_extrusion", "create_boolean", "create_sweep", "create_revolve", "create_pipe", "create_offset", "create_geometry",
+        "create_subd_box","create_subd_from_mesh","create_subd_refined","create_subd_conversion",
+        "extrude_curve", "move_object", "scale_object", "rotate_object", "copy_object", "set_visibility", "create_layer", "select_objects", "delete_objects", "get_object_properties", GrasshopperPlan.Tool];
 
     public static void Validate(ActionPlan plan)
     {
@@ -74,6 +76,11 @@ public static class PlanValidator
             "create_building" => ["width","depth","floors","floor_height","slab_thickness","facade","origin","layer"],
             "create_box" => ["width", "depth", "height", "origin", "layer", "name"],
             "create_line" => ["start", "end", "layer", "name"],
+            "create_primitive" => ["kind","origin","normal","radius","minor_radius","width","height","angle_degrees","sides","layer","name"],
+            "create_subd_box" => ["origin","width","depth","height","segments","layer","name"],
+            "create_subd_from_mesh" => ["object_id","layer","name"],
+            "create_subd_refined" => ["object_id","levels","layer","name"],
+            "create_subd_conversion" => ["object_id","format","layer","name"],
             "create_polyline" or "create_curve" => ["points", "closed", "layer", "name"],
             "extrude_curve" => ["object_id", "height", "cap", "layer", "name"],
             "move_object" => ["object_id", "vector"],
@@ -106,6 +113,20 @@ public static class PlanValidator
                 break;
             case "create_box": Positive(p, "width"); Positive(p, "depth"); Positive(p, "height"); break;
             case "create_line": Point(p, "start"); Point(p, "end"); break;
+            case "create_primitive": ArchiTec.RhinoPlugin.Primitives.Validate(p); break;
+            case "create_subd_box":
+                Point(p,"origin"); Positive(p,"width"); Positive(p,"depth"); Positive(p,"height");
+                if(!Required(p,"segments").TryGetInt32(out var segments) || segments is <1 or >24)throw new ArgumentException("Use 1–24 segments per side.");
+                break;
+            case "create_subd_from_mesh": Id(p,"object_id"); break;
+            case "create_subd_refined":
+                Id(p,"object_id");
+                if(!Required(p,"levels").TryGetInt32(out var levels) || levels is <1 or >3)throw new ArgumentException("Use 1–3 subdivision levels.");
+                break;
+            case "create_subd_conversion":
+                Id(p,"object_id");
+                if(Required(p,"format").GetString() is not ("brep" or "mesh"))throw new ArgumentException("Choose brep or mesh.");
+                break;
             case "create_polyline": case "create_curve":
                 var points = Required(p, "points");
                 if (points.ValueKind != JsonValueKind.Array || points.GetArrayLength() is < 2 or > 1000)

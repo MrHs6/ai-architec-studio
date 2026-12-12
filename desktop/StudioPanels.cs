@@ -23,9 +23,15 @@ public partial class StudioWindow
     }
     void WorkspaceKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape && Settings.IsExpanded)
+        if (e.Key != Key.Escape) return;
+        if (Settings.IsExpanded)
         {
             Settings.IsExpanded = false;
+            e.Handled = true;
+        }
+        else if (HistoryPane.Visibility == Visibility.Visible)
+        {
+            CloseHistory();
             e.Handled = true;
         }
     }
@@ -45,30 +51,38 @@ public partial class StudioWindow
     {
         var dialog=new Window {Owner=this, Title=page, Width=398, MaxHeight=SystemParameters.WorkArea.Height-40,
             SizeToContent=SizeToContent.Height, ResizeMode=ResizeMode.NoResize, ShowInTaskbar=false, Icon=Icon,
-            WindowStartupLocation=WindowStartupLocation.CenterOwner, Background=ColorBrush("#16161D"), Foreground=Foreground,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner, Background=(Brush)FindResource("WorkspaceBackdrop"), Foreground=Foreground,
             FontFamily=FontFamily, FontSize=13, Resources=new ResourceDictionary {Source=new Uri("/ArchiTecStudio;component/StudioTheme.xaml",UriKind.Relative)}};
         dialog.SourceInitialized += (_,_) => DarkCaption(new WindowInteropHelper(dialog).Handle);
         dialog.PreviewKeyDown += (_,e) => { if(e.Key==System.Windows.Input.Key.Escape) dialog.Close(); };
         var body=new StackPanel {Margin=new Thickness(22)};
         dialog.Content=new ScrollViewer {Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        var artwork=new Border {Height=74, CornerRadius=new CornerRadius(9), Background=new ImageBrush(new System.Windows.Media.Imaging.BitmapImage(
+        var artwork=new Border {Height=74, CornerRadius=new CornerRadius(9), BorderBrush=(Brush)FindResource("Edge"), BorderThickness=new Thickness(1), Background=new ImageBrush(new System.Windows.Media.Imaging.BitmapImage(
             new Uri("pack://application:,,,/ArchiTecStudio;component/Assets/"+(page=="About the studio"?"about.jpg":"hero-wave.jpg")))) {Stretch=Stretch.UniformToFill}};
         body.Children.Add(artwork);
         body.Children.Add(new TextBlock {Text=page, FontWeight=FontWeights.SemiBold, FontSize=24, Margin=new Thickness(2,16,0,5)});
-        void Detail(string text) => body.Children.Add(new TextBlock {Text=text, TextWrapping=TextWrapping.Wrap, Foreground=ColorBrush("#C1BBCD"), Margin=new Thickness(2,0,0,12)});
+        void Detail(string text) => body.Children.Add(new TextBlock {Text=text, TextWrapping=TextWrapping.Wrap, Foreground=(Brush)FindResource("Muted"), Margin=new Thickness(2,0,0,12)});
         void ActionRow(string icon,string label,Action action) =>
             body.Children.Add(PanelAction(icon,label,()=>{dialog.Close();action();}));
         switch(page)
         {
-            case "Studio account":
-                Detail("OpenRouter · Verified session");
+            case "Studio settings":
+                Detail("OpenRouter · Verified key");
                 Detail("Studio version "+typeof(StudioWindow).Assembly.GetName().Version?.ToString(3));
                 ActionRow("link","Application connections",()=>{ShowChat();ConnectPanel.Visibility=Visibility.Visible;UpdateSetup();});
                 ActionRow("settings","Model & API settings",()=>{ShowChat();Settings.IsExpanded=true;});
                 ActionRow("apps","Open web workspace",()=>PlatformClick(this,new RoutedEventArgs()));
                 ActionRow("book","About the studio",()=>OpenStudioPage("About the studio"));
                 ActionRow("mail","Contact the developer",()=>OpenStudioPage("Contact"));
-                ActionRow("exit","Forget saved key and close",()=>{try{Preferences.Forget();Close();}catch(Exception ex){Status.Text=ex.Message;}});
+                ActionRow("settings", "Forget and change OpenRouter key", () =>
+                {
+                    try
+                    {
+                        preferences.ForgetKey();
+                        KeyChangeRequested?.Invoke();
+                    }
+                    catch (Exception ex) { Status.Text = ex.Message; }
+                });
                 break;
             case "About the studio":
                 Detail("Hasan Sharif Askari · Architect and developer");

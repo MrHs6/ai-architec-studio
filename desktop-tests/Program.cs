@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Studio;
 
 if(args.SequenceEqual(new[]{"--connections"})){await ConnectionTests.Check();return;}
+if(args.Length==2 && args[0]=="--live-chat"){await ConnectionTests.CheckLiveChat(args[1]);return;}
 if(args.Length==2 && args[0]=="--onboarding"){await Onboarding.Check(args[1]);return;}
 if(args.Length==2 && args[0]=="--layout"){WorkspaceLayout.Verify(args[1]);return;}
 if(args.SequenceEqual(new[]{"--platform"})){PlatformNavigation.Verify();return;}
