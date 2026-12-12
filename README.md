@@ -1,11 +1,78 @@
 # AI Archi-Tec Studio
 
-Windows desktop workspace for architectural design. Studio connects to OpenRouter for conversation and tool calls. Its native connector runs in Rhino and dispatches document operations on the Rhino UI thread. Grasshopper graph operations use the installed Grasshopper SDK.
+**An open-source Windows workspace for architectural design.** Created by [Hasan Sharif Askari](https://github.com/MrHs6), architectural designer and founder of [AI Archi-Tec](https://ai-arch.ir/).
 
-[Download the current Windows installer](https://github.com/MrHs6/ai-architec-studio/releases/latest) · [Installation and connection guide](https://ai-arch.ir/studio#install)
+[Download Studio 0.10.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v0.10.0/AI-Archi-Tec-Studio-0.10.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.10.0) · [Connector guide](desktop/Quickstart.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
 
-The Windows installers for Studio 0.8.0 and 0.8.5 were withdrawn after Microsoft Defender detected Expiro. If you ran either installer, close Studio and run a full Defender scan before installing the replacement.
+Studio connects AI models to the design applications you already use. Ask about an active drawing, work through design options, or request edits to a model. Keep a conversation open while moving between CAD, BIM, 3D and graphics applications.
 
-Open an existing document, select Rhino or Grasshopper in Studio and choose **Check connection**. The check reads the active document. Grasshopper also reads the graph context. Build can create and edit geometry, create a 3DM document and export a copy to the Studio Exports folder in Documents. Keep the host application open. Licensing and OpenRouter charges are separate.
+**All desktop features are available without an AI Archi-Tec account or subscription.** You supply your own OpenRouter API key. Model usage can cost money. You need your own installed applications and any licenses they require. The optional web workspace has separate access rules.
 
-Build the Windows installer with the .NET 8 SDK, WiX 5 with its UI extension, Rhino 9 and Revit 2025 SDK assemblies. Run desktop/Package.ps1. The native Rhino 8 build uses McNeel NuGet references. Run desktop/Test-Studio.ps1 for simulated OpenRouter routing checks. Live editing in a licensed Rhino session requires a separate host test.
+## Install on Windows
+
+1. Download the **.msi** and **SHA256SUMS.txt** from the release above. The source archives are for developers. The installer targets Windows x64, includes the desktop runtime and installs for the current Windows user.
+2. In PowerShell, from the download folder, run the following command and compare the hash with SHA256SUMS.txt. The MSI is unsigned. Stop if the values differ.
+
+   ```powershell
+   Get-FileHash .\AI-Archi-Tec-Studio-0.10.0-x64.msi -Algorithm SHA256
+   ```
+
+3. Close Studio and your design applications, run the installer, then launch **AI Archi-Tec Studio** from Start. Read the welcome screen and select **I accept the terms and continue**. Closing this window exits setup.
+4. Create a key in [OpenRouter settings](https://openrouter.ai/settings/keys). Set a spending limit appropriate for your work. Enter the key in Studio and select **Verify key and choose models**. Keep the key out of prompts, screenshots and issues.
+5. Pick a **Chat** model and a **Build** model with tool calling. Use **Browse all models** to search. Select **Confirm models and open Studio**. Press **Ctrl+Alt+Space** or click the floating launcher to show the panel.
+
+**Upgrading** — Enter your key again after upgrading from the website-linked edition. Earlier account-specific credentials and histories stay separate. The Windows installers for 0.8.0 and 0.8.5 were withdrawn after Microsoft Defender detected Expiro. If you ran either installer, close Studio and run a full Defender scan before upgrading.
+
+## Try a first project
+
+Open a copy of a project, choose **Applications**, select the host and edition, and click **Check connection**. If prompted, install the matching bridge, restart that application, reopen the file and check again. Run both apps as the same Windows user with matching permissions.
+
+| Workflow | Example request | What to check |
+| --- | --- | --- |
+| Chat | “Summarize the active document, selection and units. Flag any missing measurements.” | Compare the summary with the open file. Chat is for discussion and inspection. |
+| Build in AutoCAD | “Create a layer named Concept-Study.” | Inspect the layer list. Build can change real documents. |
+| Build in Revit | “List the levels and identify the active view.” | Review the returned names before requesting an edit or export. |
+| Cross-application | “Transfer only the selected AutoCAD plan curves into the open Rhino model.” | Select **AutoCAD + Rhino**, open both files and check units and imported objects. |
+
+Use **Live** to bring the host forward. **History** reopens local conversations. Select **Web workspace** to visit the platform when you want it. The site may ask you to sign in independently. The desktop app uses OpenRouter directly for model requests and local connectors for host operations.
+
+## Application connections
+
+| Applications | Connection and setup |
+| --- | --- |
+| AutoCAD, Photoshop, Illustrator, InDesign | Windows automation. Launch the desktop application and open a document before checking the connection. Available operations vary by host. |
+| Revit | Close Revit and install the matching add-in from Studio. The release build targets 2024, 2025 and 2026. Reopen a project. |
+| Blender, FreeCAD, Maya | Start the detected application from Studio to load its script or macro, then open a scene. |
+| SketchUp, 3ds Max | Install the bridge for the selected edition and restart the host. |
+| Archicad | Open a project with its local JSON interface available. |
+| Rhino, Grasshopper | Install the matching native bridge for Rhino 8 or 9. Open a model and, for graph operations, a definition. |
+
+Connector coverage varies by version. A successful build tests packaging and simulated routing. Check a live file before relying on an operation. See the [detailed workflows and export instructions](desktop/Quickstart.md).
+
+## Data and troubleshooting
+
+- **Privacy** — Prompts, document context, tool results and supported attachments may go to OpenRouter and its model providers. Enable **Include active view in Chat** only for views you can share and choose a vision model. Review generated work before saving or exporting.
+- **Local storage** — History is under `%LOCALAPPDATA%\AIArchiTec\History`. Acceptance, model choices and the optional remembered key use Windows user protection under `%LOCALAPPDATA%\AIArchiTec\Studio Preview\Preferences\LocalStudio`. Use **Studio settings → Forget and change OpenRouter key** to reset the key.
+- **Key or model errors** — Check network access, key validity, credit and model permissions. Choose a tool-capable Build model. For a failed connection, close duplicate sessions, check the selected edition and reinstall its bridge. Some applications prompt for permission or require a restart.
+- **Web view** — The embedded site requires Microsoft Edge WebView2 Runtime. You can also visit [ai-arch.ir](https://ai-arch.ir/) in a browser.
+
+## Build from source
+
+On Windows with the .NET 8 SDK, clone this repository and run PowerShell from its root.
+
+```powershell
+git clone https://github.com/MrHs6/ai-architec-studio.git
+Set-Location ai-architec-studio
+dotnet run --project desktop-tests/Studio.Acceptance.csproj -c Release -- --connections
+dotnet run --project desktop/Studio.csproj -c Release
+```
+
+The desktop-only run does not package native bridges. For the MSI, install WiX 5.0.2 with WixToolset.UI.wixext 5.0.2, then run `./desktop/Package.ps1`. Provide local Revit SDK folders via `-RevitSdkDirectories`. The [Windows workflow](.github/workflows/studio-windows.yml) shows exact SDK versions, verification and packaging commands. Outputs go to `outputs/`.
+
+The source includes the [desktop and script connectors](desktop), [shared project inventory](shared), [Revit add-in](revit-plugin), [native modeling bridge](studio-rhino-native) and [acceptance tests](desktop-tests).
+
+## Feedback and license
+
+Star the repository to support the project. [Report an issue](https://github.com/MrHs6/ai-architec-studio/issues/new) with your Studio version, host edition, steps and expected result. Remove credentials and private project data. Pull requests are welcome.
+
+Copyright © 2026 Hasan Sharif Askari. Studio source is available under the [MIT License](LICENSE.md). External services, SDKs, dependencies and host applications retain their respective terms.

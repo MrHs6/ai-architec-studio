@@ -2,6 +2,8 @@ name: Studio Windows installer
 
 on:
   push:
+    branches: [main]
+    tags: ['v*']
     paths:
       - 'desktop/**'
       - 'desktop-tests/**'
@@ -52,3 +54,26 @@ jobs:
             outputs/*.msi
             outputs/SHA256SUMS.txt
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-windows-x64
+      - name: Verify and publish Windows installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          installer="AI-Archi-Tec-Studio-${GITHUB_REF_NAME#v}-x64.msi"
+          test -f "$installer"
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "$installer" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "AI Archi-Tec Studio ${GITHUB_REF_NAME#v} for Windows" \
+            --notes "Free, MIT-licensed desktop platform by Hasan Sharif Askari. Download the x64 MSI below, accept the terms, enter your own OpenRouter key and choose Chat and Build models. No Studio sign-in or subscription. Provider charges and host licenses apply separately. The unsigned installer was built on GitHub Actions. [Setup and usage](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)"
