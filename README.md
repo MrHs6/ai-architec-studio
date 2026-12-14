@@ -1,6 +1,6 @@
 # AI Archi-Tec Studio
 
-**An open-source Windows workspace for architectural design.** Created by [Hasan Sharif Askari](https://github.com/MrHs6), architectural designer and founder of [AI Archi-Tec](https://ai-arch.ir/).
+**The open-source Windows desktop application of the AI Archi-Tec architecture platform.** Created by [Hasan Sharif Askari](https://github.com/MrHs6), architectural designer and founder of [AI Archi-Tec](https://ai-arch.ir/).
 
 [Download Studio 0.10.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v0.10.0/AI-Archi-Tec-Studio-0.10.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.10.0) · [Connector guide](desktop/Quickstart.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
 
@@ -8,9 +8,15 @@
 
 *The illustrations show Studio 0.9.6. Version 0.10.0 starts with local terms and your OpenRouter key.*
 
-Studio connects AI models to the design applications you already use. Ask about an active drawing, work through design options, or request edits to a model. Keep a conversation open while moving between CAD, BIM, 3D and graphics applications.
+Studio connects AI models to live drawings, models and parametric definitions in the design applications you already use. Chat inspects the active document and selection. Build runs supported operations in the host, such as editing Rhino geometry, creating Revit families and sheets, running a Dynamo graph or exporting an AutoCAD layout. Keep the same conversation while switching applications, or transfer selected AutoCAD plan curves into Rhino and continue modeling there.
 
 **All desktop features are available without an AI Archi-Tec account or subscription.** You supply your own OpenRouter API key. Model usage can cost money. You need your own installed applications and any licenses they require. The optional web workspace has separate access rules.
+
+## Studio in pictures
+
+| Chat and Build | App connections |
+| --- | --- |
+| ![Studio Chat and Build controls](docs/launch/chat-and-build.jpg) | ![Studio application selection](docs/launch/app-connections.jpg) |
 
 ## Install on Windows
 
@@ -83,6 +89,6 @@ The source includes the [desktop and script connectors](desktop), [shared projec
 
 ## Feedback and license
 
-Star the repository to support the project. [Report an issue](https://github.com/MrHs6/ai-architec-studio/issues/new) with your Studio version, host edition, steps and expected result. Remove credentials and private project data. Pull requests are welcome.
+Star the repository to support the project. [Report an issue](https://github.com/MrHs6/ai-architec-studio/issues/new) with your Studio version, host edition, steps and expected result. Remove credentials and private project data. Pull requests are welcome. For questions or workflow feedback, [contact Hasan on LinkedIn](https://www.linkedin.com/in/hasan-sharif-askari-8a0589238/).
 
 Copyright © 2026 Hasan Sharif Askari. Studio source is available under the [MIT License](LICENSE.md). External services, SDKs, dependencies and host applications retain their respective terms.
