@@ -52,6 +52,12 @@ Open a copy of a project, choose **Applications**, select the host and edition, 
 
 Use **Live** to bring the host forward. **History** reopens local conversations. Select **Web workspace** to visit the platform when you want it. The site may ask you to sign in independently. The desktop app uses OpenRouter directly for model requests and local connectors for host operations.
 
+### Worked example: AutoCAD to Rhino
+
+Using Studio 0.10.0, we transferred the perimeter, walls, courtyard, and glazing of a small pavilion from AutoCAD 2026 to Rhino 9, leaving the site reference frame out. The transfer produced 16 editable Rhino curves (11 closed and 5 open), converted millimeters to meters, and preserved the original AutoCAD layer names as curve metadata. We checked the 12.000 × 8.400 m perimeter and every transferred vertex against the source DWG.
+
+This test ran the transfer tool directly, without an AI prompt. [Read the full walkthrough on the McNeel Forum](https://discourse.mcneel.com/t/ai-archi-tec-studio-an-open-source-autocad-to-rhino-workflow/225846).
+
 ## Application connections
 
 | Applications | Connection and setup |
