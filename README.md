@@ -2,11 +2,11 @@
 
 **The open-source Windows desktop application of the AI Archi-Tec architecture platform.** Created by [Hasan Sharif Askari](https://github.com/MrHs6), architectural designer and founder of [AI Archi-Tec](https://ai-arch.ir/).
 
-[Download Studio 0.10.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v0.10.0/AI-Archi-Tec-Studio-0.10.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.10.0) · [Connector guide](desktop/Quickstart.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
+[Download Studio 0.11.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v0.11.0/AI-Archi-Tec-Studio-0.11.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.11.0) · [Connector guide](desktop/Quickstart.md) · [Test coverage](docs/verification-0.11.0.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
 
 ![Studio desktop workspace with Chat and Build controls](docs/01-workspace.png)
 
-*The illustrations show Studio 0.9.6. Version 0.10.0 starts with local terms and your OpenRouter key.*
+*The illustrations show Studio 0.9.6. Version 0.11.0 starts with local terms and your OpenRouter key.*
 
 Studio connects AI models to live drawings, models and parametric definitions in the design applications you already use. Chat inspects the active document and selection. Build runs supported operations in the host, such as editing Rhino geometry, creating Revit families and sheets, running a Dynamo graph or exporting an AutoCAD layout. Keep the same conversation while switching applications, or transfer selected AutoCAD plan curves into Rhino and continue modeling there.
 
@@ -18,13 +18,21 @@ Studio connects AI models to live drawings, models and parametric definitions in
 | --- | --- |
 | ![Studio Chat and Build controls](docs/launch/chat-and-build.jpg) | ![Studio application selection](docs/launch/app-connections.jpg) |
 
+## Update Studio for Windows
+
+From 0.10.0, use the MSI link above once. Starting with 0.11.0 choose **More workspace actions → Studio settings → Check for updates**. Studio contacts the public GitHub release feed only when asked. A newer stable release with a matching Windows x64 MSI offers a download in your browser. Check the release checksum and use **Exit Studio** in the floating launcher before installing. The button never runs an installer for you.
+
+**After upgrading**, save your work and close SketchUp and 3ds Max. Select the corresponding edition in Studio and use **Install bridge** if offered. Restart the host and verify a practice file. Blender users should start a fresh session with the updated script. [Connector instructions](desktop/Quickstart.md)
+
+This release targets Windows x64. The earlier [macOS 0.10.0 downloads](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.10.0) remain on their original release.
+
 ## Install on Windows
 
 1. Download the **.msi** and **SHA256SUMS.txt** from the release above. The source archives are for developers. The installer targets Windows x64, includes the desktop runtime and installs for the current Windows user.
 2. In PowerShell, from the download folder, run the following command and compare the hash with SHA256SUMS.txt. The MSI is unsigned. Stop if the values differ.
 
    ```powershell
-   Get-FileHash .\AI-Archi-Tec-Studio-0.10.0-x64.msi -Algorithm SHA256
+   Get-FileHash .\AI-Archi-Tec-Studio-0.11.0-x64.msi -Algorithm SHA256
    ```
 
 3. Close Studio and your design applications, run the installer, then launch **AI Archi-Tec Studio** from Start. Read the welcome screen and select **I accept the terms and continue**. Closing this window exits setup.
