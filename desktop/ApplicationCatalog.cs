@@ -5,11 +5,11 @@ internal sealed record ApplicationCatalog(string Name,string Mark,string Color,s
     internal static readonly ApplicationCatalog[] All =
     [
         new("Rhino","Rh","#B9B8CC","RhinoCommon · Native API","https://developer.rhino3d.com/",["Automatic","8","9"]),
-        new("Revit","R","#77AFF8","Revit API · BIM documents","https://aps.autodesk.com/developer/overview/revit",["2025","2026","2027"]),
+        new("Revit","R","#77AFF8","Revit API · BIM documents","https://aps.autodesk.com/developer/overview/revit",["Automatic","2024","2025","2026"]),
         new("Grasshopper","Gh","#97D19C","Parametric definitions through Rhino","https://developer.rhino3d.com/guides/grasshopper/",["Automatic","8","9"]),
         new("AutoCAD","A","#FF8A96","ActiveX · DWG layers","https://aps.autodesk.com/developer/overview/autocad",["Automatic","2025","2026","2027"]),
-        new("3ds Max","Mx","#86CFD5","3ds Max SDK · scene tools","https://aps.autodesk.com/developer/overview/3ds-max",["Automatic","2025","2026","2027"]),
-        new("SketchUp","Su","#80B6EF","Ruby API · groups and components","https://ruby.sketchup.com/",["Automatic","2025","2026"]),
+        new("3ds Max","Mx","#86CFD5","Python · mesh, export and render","https://aps.autodesk.com/developer/overview/3ds-max",["Automatic","2024","2025","2026","2027"]),
+        new("SketchUp","Su","#80B6EF","Ruby · groups, export and viewport","https://ruby.sketchup.com/",["Automatic","2024","2025","2026"]),
         new("Archicad","Ac","#A6A8E8","Graphisoft Add-On API · BIM elements","https://graphisoft.github.io/archicad-api-devkit/",["Automatic","28","29","30"]),
         new("Blender","Bl","#FFB07D","Python API · objects and scenes","https://docs.blender.org/api/current/",["Automatic","4.x","5.x"]),
         new("Photoshop","Ps","#64BCFF","Photoshop scripting · raster layers","https://developer.adobe.com/photoshop/uxp/",["Automatic","2023","2025","2026"]),

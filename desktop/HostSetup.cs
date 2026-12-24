@@ -40,11 +40,12 @@ internal static class HostSetup
         {
             var root=Path.Combine(Programs,vendor);
             if(!Directory.Exists(root))return;
-            foreach(var folder in Directory.EnumerateDirectories(root,pattern))
+            foreach(var folder in Directory.EnumerateDirectories(root,pattern,new EnumerationOptions { IgnoreInaccessible=true }))
             {
                 var path=Path.Combine(folder,exe);
                 if(!File.Exists(path))continue;
                 var match=Regex.Match(Path.GetFileName(folder),name=="3ds Max"?@"^3ds Max (\d{4})":@"(\d+(\.\d+)?)",RegexOptions.IgnoreCase);
+                if (!match.Success) continue;
                 var edition=match.Groups[1].Value;
                 found.Add(new(name,edition,path));
             }
@@ -53,14 +54,20 @@ internal static class HostSetup
         Scan("Maya","Autodesk","Maya*","bin/maya.exe");
         Scan("Rhino","","Rhino *","System/Rhino.exe");
         Scan("Revit","Autodesk","Revit *","Revit.exe");
-        using (var revit=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Autodesk\Revit")){
-            foreach(var edition in revit?.GetSubKeyNames().Where(name=>Regex.IsMatch(name,@"^\d{4}$")) ?? Enumerable.Empty<string>()){
-                using var year=revit!.OpenSubKey(edition);
-                foreach(var name in year?.GetSubKeyNames().Where(name=>name.StartsWith("REVIT-",StringComparison.OrdinalIgnoreCase)) ?? Enumerable.Empty<string>()){
-                    using var product=year!.OpenSubKey(name);
-                    if(product?.GetValue("InstallationLocation") is not string directory)continue;
-                    var exe=Path.Combine(directory,"Revit.exe");
-                    if(File.Exists(exe) && !found.Any(host=>host.Exe.Equals(exe,StringComparison.OrdinalIgnoreCase)))found.Add(new("Revit",edition,exe));
+        try { ReadRevitRegistry(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { Trace.WriteLine(ex.Message); }
+        void ReadRevitRegistry()
+        {
+            using (var revit=Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Autodesk\Revit")){
+                foreach(var edition in revit?.GetSubKeyNames().Where(name=>Regex.IsMatch(name,@"^\d{4}$")) ?? Enumerable.Empty<string>()){
+                    using var year=revit!.OpenSubKey(edition);
+                    foreach(var name in year?.GetSubKeyNames().Where(name=>name.StartsWith("REVIT-",StringComparison.OrdinalIgnoreCase)) ?? Enumerable.Empty<string>()){
+                        using var product=year!.OpenSubKey(name);
+                        if(product?.GetValue("InstallationLocation") is not string directory)continue;
+                        var exe=Path.Combine(directory,"Revit.exe");
+                        if(File.Exists(exe) && !found.Any(host=>host.Exe.Equals(exe,StringComparison.OrdinalIgnoreCase)))found.Add(new("Revit",edition,exe));
+                    }
                 }
             }
         }
@@ -123,7 +130,12 @@ internal static class HostSetup
         using var process=Process.Start(start)??throw new IOException("Could not start Rhino's Package Manager.");
         var output=process.StandardOutput.ReadToEndAsync();
         var errors=process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try { await process.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            throw new IOException("Rhino Package Manager is still busy. Check it before retrying the installation.");
+        }
         var details=((await output)+"\n"+(await errors)).Trim();
         if (process.ExitCode != 0 || NeedsRhinoInstall(host, package))
         {
@@ -166,7 +178,9 @@ internal static class HostSetup
     static bool NeedsScript(string file,string target)
     {
         var bundled=Path.Combine(Scripts,file);
-        return !File.Exists(target) || (File.Exists(bundled) && !File.ReadAllBytes(bundled).SequenceEqual(File.ReadAllBytes(target)));
+        if (!File.Exists(bundled)) throw new IOException($"Missing {file}. Repair Studio using the official MSI.");
+        return !File.Exists(target) || new FileInfo(bundled).Length != new FileInfo(target).Length ||
+            !File.ReadAllBytes(bundled).SequenceEqual(File.ReadAllBytes(target));
     }
     internal static bool NeedsInstall(HostInstall host)
     {
@@ -178,7 +192,9 @@ internal static class HostSetup
             var bundle=RevitBundle(host);
             if(bundle==null)return false;
             var target=Path.Combine(RevitFolder(host),"ArchiTecStudio");
-            return !File.Exists(Path.Combine(RevitFolder(host),RevitManifest(host))) ||
+            var manifest = Path.Combine(RevitFolder(host),RevitManifest(host));
+            return !File.Exists(manifest) ||
+                !File.ReadAllBytes(Path.Combine(Payload,"Studio.Revit2025.addin")).SequenceEqual(File.ReadAllBytes(manifest)) ||
                 Directory.EnumerateFiles(bundle,"*.dll").Any(file=>{
                     var installed=Path.Combine(target,Path.GetFileName(file));
                     return !File.Exists(installed) || !File.ReadAllBytes(file).SequenceEqual(File.ReadAllBytes(installed));
@@ -197,6 +213,8 @@ internal static class HostSetup
 
     internal static Task Install(HostInstall host)
     {
+        if (host.Name is "Revit" or "SketchUp" or "3ds Max" && IsRunning(host))
+            throw new IOException($"Save your work and close {host.Name} {host.Edition} before installing its bridge.");
         if(host.Name=="Revit"){
             var bundle=RevitBundle(host)??throw new InvalidOperationException("This Studio build has no bridge package for the installed Revit runtime.");
             var folder=RevitFolder(host);
@@ -232,6 +250,9 @@ internal static class HostSetup
     internal static void Launch(HostInstall host)
     {
         var info=new ProcessStartInfo(host.Exe){UseShellExecute=false};
+        if (host.Name is "Maya" or "Blender" or "FreeCAD" &&
+            !File.Exists(Path.Combine(Scripts,host.Name=="FreeCAD" ? "StudioScene.FCMacro" : "StudioScene.py")))
+            throw new IOException("The scene connector is missing. Repair Studio using the official MSI.");
         if(host.Name=="Maya"){
             var script=Path.Combine(Scripts,"StudioScene.py").Replace('\\','/');
             string python="import runpy; runpy.run_path("+System.Text.Json.JsonSerializer.Serialize(script)+")";

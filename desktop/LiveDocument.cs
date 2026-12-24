@@ -28,7 +28,7 @@ public partial class StudioWindow
         var host = Workspace.HostName(target);
         if (host is "Rhino" or "Grasshopper") return "Rhino";
         if (host == "Revit") return "Revit";
-        if (host == "SketchUp") return "SketchUp";
+        if (SceneHost.Supports(host) && host != "3ds Max") return host;
         if (host == "3ds Max") return "3dsmax";
         var install = HostSetup.Find(installs, host, VersionName);
         return install == null ? null : Path.GetFileNameWithoutExtension(install.Exe);
@@ -57,7 +57,12 @@ public partial class StudioWindow
                     if (stream.Length > 16384 || JsonNode.Parse(stream) is not JsonObject record ||
                         (int?)record["schema"] != 1 || (int?)record["pid"] != process.Id) continue;
                     var edition = target.Split(" · ").ElementAtOrDefault(1);
-                    if (edition != null && !string.Equals(edition, record["edition"]?.ToString(), StringComparison.Ordinal)) continue;
+                    if (SceneHost.Supports(host))
+                    {
+                        if (!SceneHost.MatchesEdition(edition, record["edition"]?.ToString() ?? "") ||
+                            !RecentHeartbeat(host, process.Id)) continue;
+                    }
+                    else if (edition != null && !string.Equals(edition, record["edition"]?.ToString(), StringComparison.Ordinal)) continue;
                     if (host == "Grasshopper" && record["graph"] is JsonObject graph && graph["document"] is JsonValue definition)
                     {
                         record["document"] = definition.DeepClone();
@@ -91,6 +96,11 @@ public partial class StudioWindow
         if (verifiedDocument != null && (verifiedDocument.Target != LiveTarget ||
             verifiedDocument.ProcessId is int pid && !ProcessMatches(LiveTarget, pid))) verifiedDocument = null;
         var reported = ReadLocalDocument();
+        if (verifiedDocument != null && reported != null &&
+            (verifiedDocument.ProcessId != reported.ProcessId || verifiedDocument.Document != reported.Document))
+            verifiedDocument = null;
+        if (verifiedDocument == null && ConnectPanel.Visibility == Visibility.Visible && !busy &&
+            !Workspace.Combined(AppName) && HandshakeStep.Text.StartsWith("✓")) UpdateSetup();
         var current = reported ?? verifiedDocument;
         ActiveDocumentName.Text = current?.Document ?? (current == null ? "No active document" : "Active document");
         ActiveDocumentDetail.Text = current == null ? "Check the connection to read the workspace." :
@@ -100,12 +110,20 @@ public partial class StudioWindow
         DocumentDot.Fill = ColorBrush(current == null ? "#777487" : "#6FE3B2");
     }
 
+    static bool RecentHeartbeat(string host, int pid)
+    {
+        var path = Path.Combine(HostContextFolder, "..", "Sessions", host, pid.ToString(), "heartbeat");
+        try { return DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromSeconds(12); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     bool ProcessMatches(string target, int pid)
     {
         try
         {
             using var process = Process.GetProcessById(pid);
-            return !process.HasExited && string.Equals(process.ProcessName, ActiveProcessName(target), StringComparison.OrdinalIgnoreCase);
+            return !process.HasExited && string.Equals(process.ProcessName, ActiveProcessName(target), StringComparison.OrdinalIgnoreCase)
+                && (!SceneHost.Supports(target) || RecentHeartbeat(Workspace.HostName(target), pid));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
     }

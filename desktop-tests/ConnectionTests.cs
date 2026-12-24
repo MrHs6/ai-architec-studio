@@ -20,6 +20,10 @@ internal static class ConnectionTests
             if (local.LoadKey() != "" || !local.TermsAccepted) throw new Exception("Key reset failed.");
         }
         finally { folder.Delete(true); }
+        ReleaseChecks.Verify();
+        if (!SceneHost.MatchesEdition("4.x","4.3.2") || !SceneHost.MatchesEdition("4.3","4.3.2") ||
+            SceneHost.MatchesEdition("4.3","4.30.0") || SceneHost.MatchesEdition("2025","2026"))
+            throw new Exception("Incorrect connector edition matching.");
         CheckRhinoRegistration();
         CheckSnapshotPrivacy();
         await CheckOptionalViewPayload();

@@ -1,4 +1,5 @@
 """Run this connector from Blender's Text Editor or 3ds Max's Run Script."""
+import builtins
 import json
 import math
 import os
@@ -81,9 +82,15 @@ def max_analysis():
                 sample_truncated=source_count > len(samples), samples=samples)
 
 
-def publish_max_status():
+def blender_document():
+    scene = bpy.context.scene
+    return dict(document=os.path.basename(bpy.data.filepath) or "Untitled", view=scene.name)
+
+
+def publish_status():
     global last_status
-    status = dict(schema=1, pid=os.getpid(), edition=version, **max_document())
+    details = blender_document() if host == "Blender" else max_document()
+    status = dict(schema=1, pid=os.getpid(), edition=version, **details)
     if status != last_status:
         folder = studio_root / "HostContext" / host
         folder.mkdir(parents=True, exist_ok=True)
@@ -111,14 +118,20 @@ def execute(command, args):
         selected = cmds.ls(selection=True, long=True) or []
     elif host == "Blender":
         scene = bpy.context.scene
-        doc = str(scene.as_pointer()) + ":" + str(scene.session_uid) if hasattr(scene,"session_uid") else str(scene.as_pointer()) + ":" + bpy.data.filepath
-        selected = [o.name for o in bpy.context.selected_objects]
+        # A file load may reuse a scene pointer. Never carry a write token across loads.
+        doc = f"{os.getpid()}:{document_token}:{scene.as_pointer()}:{getattr(scene, 'session_uid', '')}"
+        selected = [o.name for o in bpy.context.view_layer.objects if o.select_get()]
     else:
         doc = str(os.getpid()) + ":" + document_token + ":" + str(rt.maxFilePath) + str(rt.maxFileName)
         selected = [str(o.name) for o in islice(rt.selection, 100)]
     if command == "get_context":
         context = dict(document_id=doc, process_id=os.getpid(), host=host, version=version, selected=selected,
                        units="mm" if host == "FreeCAD" else "cm" if host == "Maya" else "native scene coordinates")
+        if host == "Blender":
+            context.update(blender_document())
+            context.update(selection_count=len(selected), selected=selected[:100],
+                           unit_system=scene.unit_settings.system, scale_length=scene.unit_settings.scale_length,
+                           units="Blender units", scene_object_count=len(scene.objects))
         if host == "3ds Max":
             context.update(max_document())
             context.update(analysis=max_analysis(), system_unit=str(rt.units.SystemType),
@@ -184,10 +197,17 @@ def execute(command, args):
             om.MGlobal.setActiveSelectionList(old_selection)
     elif host == "Blender":
         mesh = bpy.data.meshes.new(name)
-        mesh.from_pydata(verts, [], faces)
-        mesh.update()
-        obj = bpy.data.objects.new(name, mesh)
-        scene.collection.objects.link(obj)
+        obj = None
+        try:
+            mesh.from_pydata(verts, [], faces)
+            mesh.update()
+            obj = bpy.data.objects.new(name, mesh)
+            scene.collection.objects.link(obj)
+        except Exception:
+            if obj is not None:
+                bpy.data.objects.remove(obj, do_unlink=True)
+            bpy.data.meshes.remove(mesh)
+            raise
     else:
         obj = rt.mesh(vertices=[rt.Point3(*v) for v in verts], faces=[rt.Point3(*(i+1 for i in f)) for f in faces])
         obj.name = name
@@ -196,17 +216,22 @@ def execute(command, args):
     receipts[token] = result
     return result
 
-def tick():
+def process_requests():
     (base / "heartbeat").touch()
-    if host == "3ds Max":
+    if host in ("3ds Max", "Blender"):
         try:
-            publish_max_status()
-        except (OSError, RuntimeError):
+            publish_status()
+        except Exception:
             # Keep processing requests when the context strip cannot be updated.
             pass
-    for p in list(base.glob("*.req"))[:4]:
+    for request in islice(base.glob("*.req"), 4):
+        # Claim before dispatch so a failed response write cannot replay a host operation.
+        p = request.with_suffix(".working")
+        try:
+            request.rename(p)
+        except OSError:
+            continue
         out = p.with_suffix(".out")
-        if out.exists(): continue
         try:
             req = json.loads(p.read_text(encoding="utf-8-sig"))
             if req["expires"] < time.time(): raise ValueError("Expired")
@@ -214,21 +239,42 @@ def tick():
         except Exception as exc:
             reply = dict(error=str(exc))
         temp = p.with_suffix(".pending")
-        temp.write_text(json.dumps(reply), encoding="utf-8")
-        temp.replace(out)
         try:
-            p.unlink()
-        except FileNotFoundError:
-            pass
+            temp.write_text(json.dumps(reply), encoding="utf-8")
+            temp.replace(out)
+        finally:
+            p.unlink(missing_ok=True)
+
+
+def tick():
+    try:
+        process_requests()
+    except Exception as exc:
+        # Blender unregisters a timer if its callback raises.
+        print("Studio connector:", exc)
     return 0.35
 
 if host == "Blender":
-    old = bpy.app.driver_namespace.get("architec_studio_timer")
-    if old and bpy.app.timers.is_registered(old): bpy.app.timers.unregister(old)
-    bpy.app.driver_namespace["architec_studio_timer"] = tick
+    @bpy.app.handlers.persistent
+    def blender_loaded(*_):
+        global document_token, last_status
+        document_token = str(uuid.uuid4())
+        last_status = None
+        receipts.clear()
+
+    blender_loaded()
+    # driver_namespace is reset on file load, while persistent timers survive.
+    old = getattr(builtins, "_studio_blender_timer", None) or bpy.app.driver_namespace.get("architec_studio_timer")
+    if old and bpy.app.timers.is_registered(old):
+        bpy.app.timers.unregister(old)
+    previous = getattr(builtins, "_studio_blender_loaded", None)
+    if previous in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(previous)
+    bpy.app.handlers.load_post.append(blender_loaded)
+    builtins._studio_blender_loaded = blender_loaded
+    builtins._studio_blender_timer = tick
     bpy.app.timers.register(tick, persistent=True)
 else:
-    import builtins
     if host == "3ds Max":
         def max_scene_changed():
             global document_token

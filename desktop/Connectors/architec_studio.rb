@@ -25,7 +25,12 @@ module ArchiTecStudio
     selection = model.selection
     entities = selection.empty? ? model.entities : selection
     samples = entities.take(24).map do |entity|
-      volume = entity.respond_to?(:volume) ? entity.volume.to_f : nil
+      # Some third-party entities cannot calculate a volume. Preserve the rest of the selection.
+      volume = begin
+        entity.respond_to?(:volume) ? entity.volume.to_f : nil
+      rescue StandardError
+        nil
+      end
       { id: entity_id(entity), type: entity.typename,
         name: entity.respond_to?(:name) ? entity.name : nil,
         bounds_xyz_inches: entity.respond_to?(:bounds) ? bounds_dimensions(entity.bounds) : nil,
@@ -68,7 +73,9 @@ module ArchiTecStudio
       return @receipts[key] = {path: path, bytes: File.size(path)}
     end
     raise 'Unsupported SketchUp command' unless command == 'create_mesh'
-    key = [doc,args.fetch('request_id')]
+    uuid = args.fetch('request_id')
+    raise 'Invalid request ID' unless /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i =~ uuid
+    key = [doc,uuid.downcase]
     return @receipts[key] if @receipts.key?(key)
     verts = args.fetch('vertices')
     faces = args.fetch('faces')
@@ -110,7 +117,7 @@ module ArchiTecStudio
       snapshot = JSON.generate({ schema: 1, pid: Process.pid, edition: edition }.merge(model ? model_context(model) : {}))
       if snapshot != previous_status
         FileUtils.mkdir_p(status_dir)
-        File.write(status_file + '.tmp', snapshot)
+        File.binwrite(status_file + '.tmp', snapshot)
         File.rename(status_file + '.tmp', status_file)
         previous_status = snapshot
       end
@@ -122,18 +129,28 @@ module ArchiTecStudio
     Dir.entries(root).select { |name| /\A[0-9a-f]{32}\.req\z/i =~ name }.first(4).each do |name|
       path = File.join(root, name)
       output = path.sub(/\.req\z/, '.out')
-      next if File.exist?(output)
+      working = path.sub(/\.req\z/, '.working')
       begin
-        req = JSON.parse(File.binread(path).force_encoding('UTF-8').sub(/\A\uFEFF/,''))
+        File.rename(path, working)
+      rescue SystemCallError
+        next
+      end
+      begin
+        req = JSON.parse(File.binread(working).force_encoding('UTF-8').sub(/\A\uFEFF/,''))
         raise 'Expired request' if req.fetch('expires') < Time.now.to_i
         result = execute(req)
       rescue StandardError => e
         result = {error: e.message}
       end
       pending = path.sub(/\.req\z/,'.pending')
-      File.open(pending, 'w:UTF-8') { |file| file.write(JSON.generate(result)) }
-      File.rename(pending, output)
-      FileUtils.rm_f(path)
+      begin
+        File.binwrite(pending, JSON.generate(result))
+        File.rename(pending, output)
+      ensure
+        FileUtils.rm_f(working)
+      end
     end
+  rescue StandardError => e
+    warn "Studio connector: #{e.message}"
   end
 end

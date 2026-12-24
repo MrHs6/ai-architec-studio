@@ -28,6 +28,7 @@ public sealed class StudioGlyph : Viewbox
         ["focus"]="M8,3 H3 V8 M16,3 H21 V8 M3,16 V21 H8 M16,21 H21 V16 M9,15 L15,9 M10,9 H15 V14",
         ["collapse"]="M5,12 H19",
         ["plus"]="M12,4 V20 M4,12 H20",
+        ["update"]="M20,10 A8,8 0 1 0 20,15 M20,4 V10 H14 M12,7 V16 M9,13 L12,16 L15,13",
         ["history"]="M3,12 A9,9 0 1 1 6,19 M3,6 V12 H9 M12,7 V12 L16,14",
         ["more"]="M4,12 H5 M11.5,12 H12.5 M19,12 H20",
         ["grip"]="M8,6 H9 M15,6 H16 M8,12 H9 M15,12 H16 M8,18 H9 M15,18 H16",

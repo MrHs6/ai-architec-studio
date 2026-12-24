@@ -13,6 +13,7 @@ public partial class WelcomeWindow : Window
     private CancellationTokenSource? active;
     private string? checkedKey;
     private RouterModelCatalog? modelCatalog;
+    internal RouterModelCatalog? VerifiedCatalog => modelCatalog;
     private bool closed;
     internal string VerifiedKey { get; private set; } = "";
 
@@ -60,6 +61,11 @@ public partial class WelcomeWindow : Window
 
     private async Task CheckProvider(string key, bool autoOpen, CancellationToken cancellation)
     {
+        if (key.Any(c => c < 33 || c > 126))
+        {
+            LoginStatus.Text = "Paste only the OpenRouter key, without spaces or line breaks.";
+            return;
+        }
         if (key.Length == 0)
         {
             LoginStatus.Text = "Enter your OpenRouter API key.";

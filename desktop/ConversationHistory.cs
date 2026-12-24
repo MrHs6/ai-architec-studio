@@ -11,11 +11,12 @@ public partial class StudioWindow
     readonly ChatArchive archive;
     Guid conversationId=Guid.NewGuid();
 
-    void SaveConversation(JsonArray? messages=null)
+    string? saveError;
+    bool SaveConversation(JsonArray? messages=null)
     {
-        try { archive.Save(conversationId,messages is null?Prompt.Text:"",messages??history); }
+        try { archive.Save(conversationId,Prompt.Text,messages??history); saveError=null;return true; }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
-        { Status.Text="Conversation could not be saved · "+ex.Message; }
+        { saveError=Status.Text="Conversation could not be saved · "+ex.Message;return false; }
     }
 
     void RestoreConversation(ArchivedChat thread)
@@ -52,7 +53,7 @@ public partial class StudioWindow
         if(busy||voice.Recording)return;
         if(HistoryPane.Visibility==Visibility.Visible){CloseHistory();return;}
         ShowChat();
-        SaveConversation();
+        if (!SaveConversation()) return;
         try
         {
             savedHistory=archive.List().Select(thread=>

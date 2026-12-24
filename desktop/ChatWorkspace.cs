@@ -12,7 +12,7 @@ namespace Studio;
 public partial class StudioWindow
 {
     CancellationTokenSource? turnCancellation;
-    void StopTurn(object sender,RoutedEventArgs e){turnCancellation?.Cancel();Status.Text="Stopping after any active host operation…";}
+    void StopTurn(object sender,RoutedEventArgs e){userStopped=true;turnCancellation?.Cancel();Status.Text="Stopping after any active host operation…";}
     string? outputFolder;
     StackPanel? activity;
     TextBlock? currentStep;

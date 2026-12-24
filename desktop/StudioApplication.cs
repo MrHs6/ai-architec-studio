@@ -23,7 +23,7 @@ internal sealed class StudioApplication : Application
             return;
         }
 
-        var workspace = new StudioWindow(welcome.VerifiedKey);
+        var workspace = new StudioWindow(welcome.VerifiedKey, welcome.VerifiedCatalog);
         workspace.KeyChangeRequested += () =>
         {
             CloseWorkspace();

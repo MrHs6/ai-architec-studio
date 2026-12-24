@@ -24,7 +24,13 @@ internal sealed class ChatArchive
 
     internal void Save(Guid id,string draft,JsonArray messages)
     {
-        if(messages.Count<=1 && string.IsNullOrWhiteSpace(draft))return;
+        if(messages.Count<=1 && string.IsNullOrWhiteSpace(draft))
+        {
+            // Clearing a draft-only conversation must not resurrect it on the next launch.
+            if (File.Exists(ChatPath(id)) && TryRead(ChatPath(id)) is { Messages.Count: <= 1 })
+                File.Delete(ChatPath(id));
+            return;
+        }
         Directory.CreateDirectory(root);
         var destination=ChatPath(id);
         var pending=destination+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -36,11 +42,11 @@ internal sealed class ChatArchive
         finally { File.Delete(pending); }
     }
 
-    internal IReadOnlyList<ArchivedChat> List()
+    internal IEnumerable<ArchivedChat> List()
     {
         if(!Directory.Exists(root))return [];
         return Directory.EnumerateFiles(root,"*.json").OrderByDescending(File.GetLastWriteTimeUtc)
-            .Select(TryRead).OfType<ArchivedChat>().ToArray();
+            .Select(TryRead).OfType<ArchivedChat>();
     }
 
     private static ArchivedChat? TryRead(string file)
@@ -49,9 +55,19 @@ internal sealed class ChatArchive
         {
             using var stream=File.OpenRead(file);
             var item=JsonSerializer.Deserialize<ArchivedChat>(stream,Options);
-            return item is { Id: var id, Messages: not null } && id!=Guid.Empty?item:null;
+            if (item is not { Id: var id, Messages: not null, Draft: not null } || id == Guid.Empty ||
+                !string.Equals(Path.GetFileNameWithoutExtension(file), id.ToString("N"), StringComparison.OrdinalIgnoreCase))
+                return null;
+            foreach (var node in item.Messages)
+            {
+                if (node is not JsonObject message ||
+                    (string?)message["role"] is not ("system" or "user" or "assistant" or "tool")) return null;
+                // Validate fields used by the search, resume and export paths before binding.
+                _ = DisplayText(message);
+            }
+            return item;
         }
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException){return null;}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException){return null;}
     }
 
     internal static JsonArray Compact(JsonArray source)

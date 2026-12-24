@@ -32,13 +32,13 @@ internal static class Onboarding
                 if (picker.Text != model.Id)
                     throw new Exception("Filtering the model list must preserve the current selection.");
                 Render((FrameworkElement)welcome.Content, 470, 380, Path.Combine(directory, "Studio-Terms.png"));
-                var workspace=new StudioWindow("fixture");
-                Render((FrameworkElement)workspace.Content,510,680,Path.Combine(directory,"Studio-0.7.0-Connections.png"));
+                var workspace=new StudioWindow("fixture", new RouterModelCatalog([model]), new ChatArchive(null, directory));
+                Render((FrameworkElement)workspace.Content,510,680,Path.Combine(directory,"Studio-Connections.png"));
                 var targets=(WrapPanel)workspace.FindName("HostTiles");
                 Console.WriteLine("Detected apps: "+string.Join(", ",targets.Children.Cast<Button>().Select(t=>t.Tag)));
                 var settings=(Expander)workspace.FindName("Settings");
                 settings.IsExpanded=true;
-                Render((FrameworkElement)workspace.Content,510,680,Path.Combine(directory,"Studio-0.7.0-API.png"));
+                Render((FrameworkElement)workspace.Content,510,680,Path.Combine(directory,"Studio-API.png"));
                 if(((FrameworkElement)workspace.FindName("WorkspaceRoot")).IsEnabled || !((ComboBox)workspace.FindName("ChatModel")).IsEditable)
                     throw new Exception("Modal settings focus or provider key inaccessible.");
                 settings.IsExpanded=false;
@@ -51,11 +51,14 @@ internal static class Onboarding
                         var account=workspace.OwnedWindows.Cast<Window>().Single();
                         try {
                             if(account.Title!="Studio settings")throw new Exception("Account panel failed.");
-                            Render((FrameworkElement)account.Content,382,515,Path.Combine(directory,"Studio-0.7.0-Account.png"));
+                            if (account.Content is not ScrollViewer { Content: StackPanel panel } ||
+                                !panel.Children.OfType<Button>().Any(b => b.Name == "CheckStudioUpdate" && b.IsEnabled))
+                                throw new Exception("Missing update check in Studio settings.");
+                            Render((FrameworkElement)account.Content,382,515,Path.Combine(directory,"Studio-Account.png"));
                         }finally{account.Close();}
                     }catch(Exception ex){dialogError=ex; foreach(Window w in workspace.OwnedWindows)w.Close();}
                 }));
-                ((Button)workspace.FindName("AccountButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                workspace.OpenFloatingDestination(LauncherDestination.Account);
                 if(dialogError!=null)throw dialogError;
                 workspace.Close();welcome.Close();
             }catch(Exception ex){error=ex;}

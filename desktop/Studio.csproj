@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF><AssemblyName>ArchiTecStudio</AssemblyName>
-    <ApplicationIcon>Assets/Studio.ico</ApplicationIcon><Version>0.10.0</Version><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>Assets/Studio.ico</ApplicationIcon><Version>0.11.0</Version><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup><Resource Include="Assets/logo.png" Link="Assets/logo.png"/></ItemGroup>
   <ItemGroup>

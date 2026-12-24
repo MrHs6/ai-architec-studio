@@ -41,7 +41,7 @@ public partial class StudioWindow
     void DocsClick(object s,RoutedEventArgs e)
     {
         var uri=ApplicationCatalog.Find(AppName)?.Docs;
-        if(uri!=null)Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});
+        if(uri!=null)OpenLink(uri);
     }
     static bool IsPdf(string path)=>Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase);
     static string? ImageMime(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
@@ -107,7 +107,8 @@ public partial class StudioWindow
     void OpenConnectorFolder(object s,RoutedEventArgs e)
     {
         var folder=Path.Combine(AppContext.BaseDirectory,"Connectors");
-        if(Directory.Exists(folder))Process.Start(new ProcessStartInfo(folder){UseShellExecute=true});
+        if(Directory.Exists(folder))OpenLink(folder);
+        else Status.Text="Connector files are missing. Repair Studio using the Windows installer.";
     }
     void RemoveReference() { attachment=null; viewportAttachment=null; DisplayAttachment(); }
     void RemoveAttachment(object s,RoutedEventArgs e){if(!busy)RemoveReference();}

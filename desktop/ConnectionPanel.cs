@@ -35,7 +35,19 @@ public partial class StudioWindow
     }
     void UpdateSetup()
     {
-        if(SetupHint==null)return;
+        if (SetupHint == null) return;
+        try { RefreshSetup(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            InstallBridge.Visibility = LaunchHost.Visibility = Visibility.Collapsed;
+            Step(BridgeStep,"Bridge",false);
+            Step(AppStep,"App open",false);
+            Step(HandshakeStep,"Verified",false);
+            SetupHint.Text = "Could not read the installation. " + ex.Message;
+        }
+    }
+    void RefreshSetup()
+    {
         var install=SelectedInstall;
         foreach(Button tile in HostTiles.Children)tile.Background=Equals(tile.Tag,AppName)?ColorBrush("#463754"):Brushes.Transparent;
         var route=Connections.Route(Target);
@@ -49,16 +61,18 @@ public partial class StudioWindow
         LaunchHost.Content="Open "+install?.Name;
         bool running=ReadLocalDocument()!=null || install!=null && HostSetup.IsRunning(install);
         bool verified=verifiedDocument?.Target==LiveTarget && !Workspace.Combined(AppName);
-        Step(BridgeStep,"Bridge",verified || !custom && !unsupportedRevit && !unsupportedRhino && !missing && install!=null);
+        bool sessionScript = AppName is "Blender" or "FreeCAD" or "Maya";
+        Step(BridgeStep,"Bridge",!missing && (verified || !sessionScript && !custom && !unsupportedRevit && !unsupportedRhino && install!=null));
         Step(AppStep,"App open",running);
         Step(HandshakeStep,"Verified",verified);
-        SetupHint.Text=verified?"Connected · "+(verifiedDocument!.Document ?? LiveTarget):
+        SetupHint.Text=verified && !missing?"Connected · "+(verifiedDocument!.Document ?? LiveTarget):
             custom?"No native connector is available for this edition.":
             unsupportedRevit?"This package has no matching Revit bridge. Check an existing bridge or build one for this edition and runtime.":
             unsupportedRhino?"The Rhino bridge package for this edition is unavailable. Repair Studio using the official Windows installer.":
-            missing?"Install the bridge for "+install!.Name+" "+install.Edition+", then reopen the application.":
+            missing?"Save your work. Install the bridge for "+install!.Name+" "+install.Edition+", then reopen the application.":
             AppName=="Both"?"Open a Rhino model and a Revit project, then check both connections.":
             AppName==Workspace.CadRhino?"Open a Rhino model and an AutoCAD drawing, then check both connections.":
+            AppName=="Blender" && (install==null || running)?"In Blender’s Scripting tab, open StudioScene.py from Connector files and run it in the Text Editor. Then check the connection.":
             install==null?"No standard installation found. Open the application manually, then check the connection.":
             AppName is "Rhino" or "Grasshopper"?"Open a model with the selected Rhino edition, then check the connection.":
             AppName is "Blender" or "3ds Max" or "FreeCAD" or "Maya"?"Open the app from Studio to start its scene bridge, then check the connection.":
@@ -85,12 +99,14 @@ public partial class StudioWindow
     }
     void LaunchHostClick(object s,RoutedEventArgs e)
     {
-        if (SelectedInstall is not {} host) return;
+        if (busy || voice.Recording || SelectedInstall is not {} host) return;
         try
         {
-            if (host.Name == "Rhino" && HostSetup.IsRunning(host))
+            if (host.Name is "Rhino" or "SketchUp" or "3ds Max" or "Blender" && HostSetup.IsRunning(host))
             {
-                SetupHint.Text = $"Rhino {host.Edition} is already open. Use its existing window, then check the connection.";
+                SetupHint.Text = host.Name == "Blender"
+                    ? "Blender is open. Run StudioScene.py from Connector files in its Text Editor, or save and close Blender before launching it here."
+                    : $"{host.Name} {host.Edition} is already open. Check the connection or restart after a bridge update.";
                 return;
             }
             HostSetup.Launch(host);

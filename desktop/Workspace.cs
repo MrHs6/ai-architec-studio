@@ -254,16 +254,36 @@ internal sealed class Workspace : IDisposable
                     if(!finished || text.Length==0)throw new IOException("The response stream ended before completion.");
                     history.Add(Wire.Node(new{role="assistant",content=text.ToString()}));progress?.Invoke("Response received · "+model,"done");return text.ToString();
                 }
-                answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellation))?["choices"]?[0]?["message"] ?? throw new IOException("Missing provider message.");
+                using var bodyTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+                bodyTimeout.CancelAfter(TimeSpan.FromMinutes(3));
+                var responseBody = JsonNode.Parse(await response.Content.ReadAsStringAsync(bodyTimeout.Token));
+                if (responseBody?["choices"] is not JsonArray { Count: > 0 } options ||
+                    options[0]?["message"] is not JsonObject message)
+                    throw new IOException("OpenRouter returned no message. Check the selected model.");
+                answer = message;
             }
             progress?.Invoke("Response received · "+model,"done");
+            if (answer["tool_calls"] is not JsonArray calls || calls.Count == 0)
+            {
+                var responseText = answer["content"]?.ToString();
+                if (string.IsNullOrWhiteSpace(responseText)) throw new IOException("The model returned an empty reply. Try a different model.");
+                history.Add(answer.DeepClone());
+                return responseText;
+            }
+            // Validate the entire batch before recording it or dispatching its first operation.
+            var ids = new HashSet<string>();
+            foreach (var call in calls)
+            {
+                var tool = (string?)call?["function"]?["name"];
+                if (!build || string.IsNullOrWhiteSpace(tool) || !tools.Any(t => (string?)t!["function"]!["name"] == tool) ||
+                    (string?)call?["id"] is not { Length: > 0 } id || !ids.Add(id))
+                    throw new IOException("The model requested invalid or unavailable tools. No operation in this batch was started.");
+            }
             history.Add(answer.DeepClone());
-            if (answer["tool_calls"] is not JsonArray calls || calls.Count == 0) return answer["content"]?.ToString() ?? "";
             foreach (var c in calls)
             {
                 string name = (string)c!["function"]!["name"]!;
                 string report;
-                if (!build || !tools.Any(t=>(string?)t!["function"]!["name"]==name)) throw new IOException("Tool outside the selected workspace.");
                 string action=name.Replace('_',' ');
                 progress?.Invoke(action,"running");
                 bool success=false;
@@ -289,7 +309,9 @@ internal sealed class Workspace : IDisposable
                 history.Add(Wire.Node(new { role = "tool", tool_call_id = (string?)c["id"], content = report }));
             }
         }
-        return "Step limit reached. Review the tool receipts before continuing.";
+        const string limit = "Step limit reached. Review the tool receipts before continuing.";
+        history.Add(Wire.Node(new { role="assistant", content=limit }));
+        return limit;
     }
 
     async Task<string?> ReadChatView(ActiveDocumentSnapshot snapshot, CancellationToken cancellation)

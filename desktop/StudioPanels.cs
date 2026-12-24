@@ -36,15 +36,65 @@ public partial class StudioWindow
         }
     }
 
-    static Button PanelAction(string icon, string title, Action action)
+    static Button PanelAction(string icon, string title, Action? action = null)
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal };
         line.Children.Add(new StudioGlyph { Kind = icon });
         line.Children.Add(new TextBlock { Text=title, Margin=new Thickness(12,0,0,0), VerticalAlignment=VerticalAlignment.Center });
         var button = new Button {Content=line, HorizontalContentAlignment=HorizontalAlignment.Left, Padding=new Thickness(12,9,12,9)};
         System.Windows.Automation.AutomationProperties.SetName(button,title);
-        button.Click += (_,_) => action();
+        if (action != null) button.Click += (_,_) => action();
         return button;
+    }
+
+    void AddUpdateControls(Window dialog, StackPanel body)
+    {
+        var status = new TextBlock { TextWrapping=TextWrapping.Wrap, Foreground=(Brush)FindResource("Muted"),
+            Margin=new Thickness(2,5,0,9), Text="Installed · " + StudioUpdate.Installed };
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(status, System.Windows.Automation.AutomationLiveSetting.Polite);
+        var lifetime = new CancellationTokenSource();
+        dialog.Closed += (_,_) => { lifetime.Cancel(); lifetime.Dispose(); };
+        var check = PanelAction("update", "Check for updates");
+        check.Name = "CheckStudioUpdate";
+        var open = PanelAction("export", "Download Windows installer");
+        open.Visibility = Visibility.Collapsed;
+        string url = StudioUpdate.Releases;
+        void Offer(string label, string destination)
+        {
+            url = destination;
+            open.Content = label;
+            System.Windows.Automation.AutomationProperties.SetName(open,label);
+            open.Visibility = Visibility.Visible;
+        }
+        open.Click += (_,_) => OpenLink(url);
+        check.Click += async (_,_) =>
+        {
+            check.IsEnabled = false;
+            open.Visibility = Visibility.Collapsed;
+            status.Text = "Checking GitHub for a stable Windows release…";
+            try
+            {
+                var latest = await StudioUpdate.Latest(lifetime.Token);
+                if (lifetime.IsCancellationRequested) return;
+                if (latest.Number > StudioUpdate.Installed)
+                {
+                    status.Text = $"Version {latest.Number} available. Download the MSI, verify it against SHA256SUMS.txt on GitHub, then use Exit Studio before running the installer.";
+                    Offer("Download " + latest.Number + " · Windows x64", latest.Download);
+                }
+                else status.Text = $"Studio {StudioUpdate.Installed} is up to date.";
+            }
+            catch (Exception ex)
+            {
+                if (lifetime.IsCancellationRequested) return;
+                System.Diagnostics.Trace.WriteLine(ex.Message);
+                status.Text = "Could not confirm the latest Windows installer. Check your connection or browse releases.";
+                Offer("View GitHub releases", StudioUpdate.Releases);
+            }
+            finally { check.IsEnabled = true; }
+        };
+        body.Children.Add(check);
+        body.Children.Add(status);
+        body.Children.Add(open);
     }
 
     void OpenStudioPage(string page)
@@ -68,7 +118,8 @@ public partial class StudioWindow
         {
             case "Studio settings":
                 Detail("OpenRouter · Verified key");
-                Detail("Studio version "+typeof(StudioWindow).Assembly.GetName().Version?.ToString(3));
+                AddUpdateControls(dialog,body);
+                ActionRow("book","Release notes and checksums",()=>OpenLink(StudioUpdate.Releases));
                 ActionRow("link","Application connections",()=>{ShowChat();ConnectPanel.Visibility=Visibility.Visible;UpdateSetup();});
                 ActionRow("settings","Model & API settings",()=>{ShowChat();Settings.IsExpanded=true;});
                 ActionRow("apps","Open web workspace",()=>PlatformClick(this,new RoutedEventArgs()));

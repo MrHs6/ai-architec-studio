@@ -12,7 +12,7 @@ internal static class WorkspaceLayout
         var thread=new Thread(()=>{
             try{
                 var application=new Application();
-                var window=new StudioWindow("fixture");
+                var window=new StudioWindow("fixture", localArchive: new ChatArchive(null, Path.GetDirectoryName(Path.GetFullPath(output))));
                 var hosts=(ListBox)window.FindName("Host");
                 if(hosts.Items.Count<12)throw new Exception("Missing host rows.");
                 var edit=(TextBox)window.FindName("Prompt");
@@ -20,7 +20,7 @@ internal static class WorkspaceLayout
                 hosts.SelectedIndex=1;hosts.SelectedIndex=0;
                 if(edit.Text!="Review the envelope.")throw new Exception("Lost draft");
                 var edition=(ComboBox)window.FindName("Edition");edition.SelectedIndex=2;
-                if(edit.Text.Length!=0)throw new Exception("Version draft isolation failed");
+                if(edit.Text!="Review the envelope.")throw new Exception("Changing edition lost the shared draft");
                 edition.SelectedIndex=0;
                 window.SetRail(true);
                 if(((FrameworkElement)window.FindName("Rail")).Visibility!=Visibility.Visible)throw new Exception("Rail failed to open.");
@@ -47,7 +47,7 @@ internal static class WorkspaceLayout
                 var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
                 using var stream=File.Create(output);png.Save(stream);
                 window.Close();
-                Console.WriteLine("PASS desktop layout, host catalog, version and draft isolation.");
+                Console.WriteLine("PASS desktop layout, host catalog, edition changes and shared drafts.");
             }catch(Exception ex){error=ex;}
         });thread.SetApartmentState(ApartmentState.STA);thread.Start();thread.Join();if(error!=null)throw error;
     }

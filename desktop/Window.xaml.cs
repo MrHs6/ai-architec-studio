@@ -19,14 +19,16 @@ public partial class StudioWindow : Window
     readonly string apiKey;
     readonly Workspace studio = new();
     JsonArray history = History();
+    JsonArray? pendingConversation;
     string? attachment;
     byte[]? viewportAttachment;
-    bool busy;
+    bool busy, userStopped;
     static JsonArray History() => new(Wire.Node(new { role="system", content=Workspace.SystemPrompt }));
     string Target => VersionName=="Automatic" ? AppName : AppName+" · "+VersionName;
-    internal StudioWindow(string key)
+    internal StudioWindow(string key, RouterModelCatalog? initialCatalog = null, ChatArchive? localArchive = null)
     {
-        archive = new ChatArchive(null);
+        archive = localArchive ?? new ChatArchive(null);
+        modelCatalog = initialCatalog;
         chosen = preferences.ReadModels();
         InitializeComponent();
         apiKey = key;
@@ -39,9 +41,18 @@ public partial class StudioWindow : Window
         try{if(archive.List().FirstOrDefault() is {} last)RestoreConversation(last);}
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException){Status.Text="History could not be loaded.";}
         foreach(var process in revitSessions)process.Dispose();
-        Loaded+=async (_,_)=>{SetRail(ActualWidth>=950); StartDocumentTracking(); ChatModel.Text=chosen.Chat; BuildModel.Text=chosen.Build; Settings.IsExpanded=string.IsNullOrEmpty(chosen.Chat)||string.IsNullOrEmpty(chosen.Build); await RefreshModels();};
+        Loaded += async (_,_) =>
+        {
+            SetRail(ActualWidth >= 950);
+            StartDocumentTracking();
+            ChatModel.Text = chosen.Chat;
+            BuildModel.Text = chosen.Build;
+            Settings.IsExpanded = string.IsNullOrEmpty(chosen.Chat) || string.IsNullOrEmpty(chosen.Build);
+            if (modelCatalog == null) await RefreshModels();
+            else UpdateCatalogOptions();
+        };
         SizeChanged+=(_,_)=>SetRail(Rail.Visibility==Visibility.Visible);
-        Closing+=(_,_)=>SaveConversation();
+        Closing+=(_,_)=>SaveConversation(pendingConversation);
         Closed += (_,_) => { closingStudio=true;documentClock.Stop();recordingClock.Stop();turnCancellation?.Cancel();platform?.Dispose();voice.Dispose();studio.Dispose(); };
     }
     void TargetChanged(object s, SelectionChangedEventArgs e)
@@ -100,7 +111,13 @@ public partial class StudioWindow : Window
         Messages.Children.Add(welcome);
         Shortcuts();
     }
-    void Clear(object s, RoutedEventArgs e) { if (!busy&&!voice.Recording){SaveConversation();Reset();} }
+    void Clear(object s, RoutedEventArgs e)
+    {
+        if (busy || voice.Recording || !SaveConversation()) return;
+        ShowChat();
+        Reset();
+        Prompt.Focus();
+    }
     void Message(string label,string body)
     {
         foreach(var empty in Messages.Children.OfType<FrameworkElement>().Where(c=>Equals(c.Tag,"welcome")).ToArray())Messages.Children.Remove(empty);
@@ -166,21 +183,26 @@ public partial class StudioWindow : Window
     async Task Run(Func<Task> action, Action<string>? reportConnectionError = null)
     {
         if (busy || voice.Recording) return;
-        activity=null;currentStep=null;busy=true; Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=Mode.IsEnabled=SendButton.IsEnabled=false;
+        ConnectPanel.IsEnabled=false;
+        activity=null;currentStep=null;busy=true;userStopped=false;saveError=null; Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=Mode.IsEnabled=SendButton.IsEnabled=false;
         Status.Text="Working with "+Target+"…";
         try
         {
             if (closingStudio) return;
             await action();
-            Status.Text = Target + "  ·  Ready";
+            if (saveError == null) Status.Text = Target + "  ·  Ready";
+            else Status.Text = saveError;
         }
-        catch(OperationCanceledException){Activity("Stopped · review any completed host operations","failed");}
+        catch(OperationCanceledException) when (userStopped)
+        { Activity("Stopped · review any completed host operations","failed"); }
+        catch(OperationCanceledException)
+        { Activity("Request timed out · inspect the document before retrying.","failed"); }
         catch(Exception ex)
         {
             if (reportConnectionError == null) { Activity(ex.Message,"failed");Status.Text=ex.Message; }
             else { Status.Text = Target + "  ·  Connection needs attention"; reportConnectionError(ex.Message); }
         }
-        finally { busy=false; Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=Mode.IsEnabled=SendButton.IsEnabled=true; }
+        finally { busy=false; ConnectPanel.IsEnabled=true; Host.IsEnabled=Edition.IsEnabled=Settings.IsEnabled=Mode.IsEnabled=SendButton.IsEnabled=true; }
     }
     async void Inspect(object s,RoutedEventArgs e) => await Run(async () => {
         foreach (var host in Workspace.Targets(Target))
@@ -233,7 +255,8 @@ public partial class StudioWindow : Window
         string model = (build ? chosen.Build : chosen.Chat).Trim();
         if(model.Length==0){Settings.IsExpanded=true; ModelTestStatus.Text="Choose or enter a model ID for this mode.";return;}
         await Run(async()=>{
-            var content=new JsonArray(Wire.Node(new{type="text",text=Prompt.Text}));
+            var submitted = Prompt.Text;
+            var content=new JsonArray(Wire.Node(new{type="text",text=submitted}));
             string? referenceName=null;
             if(viewportAttachment!=null)
             {
@@ -275,8 +298,18 @@ public partial class StudioWindow : Window
             var user=Wire.Node(new{role="user",content}).AsObject();
             if(referenceName!=null)user["studio_reference"]=referenceName;
             var turn=(JsonArray)history.DeepClone();turn.Add(user);
+            if (Prompt.Text == submitted) Prompt.Clear();
             Message("You",ChatArchive.DisplayText(user));
+            var submittedCard = Messages.Children[Messages.Children.Count - 1];
+            pendingConversation = turn;
             SaveConversation(turn);
+            void RestoreDraft()
+            {
+                Messages.Children.Remove(submittedCard);
+                Prompt.Text = Prompt.Text.Length == 0 ? submitted :
+                    submitted.Length == 0 ? Prompt.Text : submitted + Environment.NewLine + Prompt.Text;
+                Prompt.CaretIndex = Prompt.Text.Length;
+            }
             string reply;
             using var cancellation=new CancellationTokenSource();turnCancellation=cancellation;StopButton.Visibility=Visibility.Visible;
             TextBox? live=null;
@@ -299,21 +332,20 @@ public partial class StudioWindow : Window
                 reply = await studio.Chat(Target, model, apiKey, turn, build, x => Message("Tool receipt", x),
                     Preview, Activity, cancellation.Token, AppendText, documentRead: TrackDocument, includeView: includeView);
             }
-            catch when(turn.Skip(history.Count+1).Any(n=>(string?)n?["role"]=="tool"))
-            {
-                history=ChatArchive.Compact(turn);Prompt.Clear();RemoveReference();
-                SaveConversation();
-                Message("Execution interrupted","The tool receipts above are retained. Inspect the document before resuming.");
-                throw;
-            }
             catch
             {
-                history=ChatArchive.Compact(turn);
+                if (turn.Skip(history.Count + 1).Any(n => (string?)n?["role"] == "tool"))
+                {
+                    history = ChatArchive.Compact(turn);
+                    RemoveReference();
+                    Message("Execution interrupted","Tool receipts were retained. Inspect the document before resuming.");
+                }
+                else RestoreDraft();
                 SaveConversation();
                 throw;
             }
-            finally{turnCancellation=null;StopButton.Visibility=Visibility.Collapsed;if(live!=null)Messages.Children.Remove(live);}
-            history=ChatArchive.Compact(turn); Prompt.Clear(); RemoveReference(); Message("Archi-Tec",reply);SaveConversation();
+            finally{pendingConversation=null;turnCancellation=null;StopButton.Visibility=Visibility.Collapsed;if(live!=null)Messages.Children.Remove(live);}
+            history=ChatArchive.Compact(turn); RemoveReference(); Message("Archi-Tec",reply);SaveConversation();
         });
     }
 }

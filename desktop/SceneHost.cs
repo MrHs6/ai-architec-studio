@@ -7,12 +7,19 @@ internal static class SceneHost
 {
     static string ProcessName(string host)=>host=="3ds Max"?"3dsmax":host;
 
+    internal static bool MatchesEdition(string? requested, string version)
+    {
+        if (requested is null or "Automatic") return true;
+        var prefix = requested.EndsWith(".x", StringComparison.Ordinal) ? requested[..^2] : requested;
+        return version == prefix || version.StartsWith(prefix + ".", StringComparison.Ordinal);
+    }
+
     internal static bool Supports(string host)=>host.Split(" · ")[0] is "Blender" or "SketchUp" or "3ds Max" or "FreeCAD" or "Maya";
     internal static JsonArray Tools(string host)
     {
         var point=new{type="array",minItems=3,maxItems=3,items=new{type="number"}};
         var tools=new JsonArray(Wire.Node(new{name="get_context",description="Read scene, units, session and selection.",inputSchema=new{type="object",properties=new{},additionalProperties=false}}),
-            Wire.Node(new{name="create_mesh",description="Create one editable mesh from indexed triangles in host units. Supply a stable UUID for retries.",inputSchema=new{type="object",properties=new{document_id=new{type="string"},request_id=new{type="string"},name=new{type="string"},vertices=new{type="array",items=point},faces=new{type="array",items=new{type="array",minItems=3,maxItems=3,items=new{type="integer"}}}},required=new[]{"document_id","request_id","name","vertices","faces"}}}));
+            Wire.Node(new{name="create_mesh",description="Create one editable mesh from indexed triangles in host units. Supply a stable UUID for retries.",inputSchema=new{type="object",properties=new{document_id=new{type="string"},request_id=new{type="string",format="uuid"},name=new{type="string"},vertices=new{type="array",items=point},faces=new{type="array",items=new{type="array",minItems=3,maxItems=3,items=new{type="integer"}}}},required=new[]{"document_id","request_id","name","vertices","faces"}}}));
         if(host.Split(" · ")[0] is "3ds Max" or "SketchUp"){
             foreach(var action in new[]{"save_copy","export_obj","render_png"}){
                 tools.Add(Wire.Node(new{name=action,description=action=="render_png"?"Write a PNG of the active view (3ds Max renders; SketchUp captures viewport).":"Write a new project copy or OBJ file. Returns its absolute path.",inputSchema=new{type="object",properties=new{document_id=new{type="string"},request_id=new{type="string",format="uuid"}},required=new[]{"document_id","request_id"},additionalProperties=false}}));
@@ -34,17 +41,21 @@ internal static class SceneHost
                 if(meta?["version"] is not JsonValue versionValue || meta["pid"] is not JsonValue pidValue || !pidValue.TryGetValue<int>(out int pid))continue;
                 if(!int.TryParse(Path.GetFileName(dir),out int directoryPid) || directoryPid!=pid)continue;
                 var version=versionValue.ToString();
-                if(parts.Length>1 && parts[1]!="Automatic" && version!=parts[1] &&
-                    !version.StartsWith(parts[1].Replace(".x","")+".",StringComparison.Ordinal) &&
-                    !(parts[1].EndsWith(".x",StringComparison.Ordinal) && version==parts[1][..^2]))continue;
+                if(!MatchesEdition(parts.ElementAtOrDefault(1), version))continue;
                 using var process=Process.GetProcessById(pid);
                 if(!process.HasExited && process.ProcessName.Equals(ProcessName(parts[0]),StringComparison.OrdinalIgnoreCase) &&
                     File.GetLastWriteTimeUtc(metaPath)>=process.StartTime.ToUniversalTime().AddSeconds(-1) &&
                     (DateTime.UtcNow-File.GetLastWriteTimeUtc(Path.Combine(dir,"heartbeat"))).TotalSeconds<12)live.Add((pid,dir));
             }catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException or FormatException or System.ComponentModel.Win32Exception or UnauthorizedAccessException){}
         }
-        if(live.Count==0)throw new IOException($"No active {parts[0]} bridge. Install or update its connector, reopen the application, and open a model.");
-        if(command!="get_context" && (parts[0] is "SketchUp" or "3ds Max") &&
+        if (live.Count == 0) throw new IOException(parts[0] switch
+        {
+            "Blender" => "No matching Blender session. Open Blender from Studio or run StudioScene.py in the open file’s Text Editor, then check again.",
+            "SketchUp" => "No matching SketchUp session. Install the bridge for the selected edition, restart SketchUp and check Extension Manager for a blocked plug-in.",
+            "3ds Max" => "No matching 3ds Max session. Install the bridge for the selected edition and restart Max. Check the MAXScript Listener for startup errors.",
+            _ => $"No active {parts[0]} bridge. Open the application from Studio, then open a model."
+        });
+        if(command!="get_context" && (parts[0] is "SketchUp" or "3ds Max" or "Blender") &&
             args["document_id"] is JsonValue doc && doc.TryGetValue<string>(out string? document) &&
             int.TryParse(document?.Split(':',2)[0],out int documentPid))
             preferredProcessId=documentPid;
@@ -62,7 +73,7 @@ internal static class SceneHost
         if(selected.Pid==0)throw new IOException($"Multiple {parts[0]} sessions are connected. Select a version or keep one matching session open.");
         var path=Path.Combine(selected.Directory,Guid.NewGuid().ToString("N"));
         var request=Wire.Node(new{command,args,expires=DateTimeOffset.UtcNow.AddSeconds(20).ToUnixTimeSeconds()}).ToJsonString();
-        if(request.Length>2_000_000)throw new IOException("Mesh request exceeds 2 MB.");
+        if(System.Text.Encoding.UTF8.GetByteCount(request)>2_000_000)throw new IOException("Mesh request exceeds 2 MB.");
         try{
             await File.WriteAllTextAsync(path+".tmp",request);
             File.Move(path+".tmp",path+".req");
