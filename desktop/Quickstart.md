@@ -23,11 +23,19 @@ Use **Chat** to discuss the active model. When the bridge responds, Studio sends
 
 In Rhino Build, ask for a SubD box or convert a selected mesh to SubD. You can refine a copy, convert it to Brep or mesh, assign a named PBR material, and render the current model camera to PNG. An A3 layout can have up to three locked orthographic details at a specified scale. Ask for the sheet numbers and projections you want, then export one or more layouts to PDF. In Grasshopper, bake geometry into Rhino before asking Build to document or render it.
 
+## Windows updates
+
+Use **Studio settings → Check for updates** to check the official GitHub release. When a new installer is offered, download it, compare the SHA-256 with the release checksum, then save your files and choose **Exit Studio** on the launcher. Closing the workspace alone only hides it. Run the new MSI as the same Windows user. Back up your local History folder before upgrading.
+
+## Blender
+
+Open Blender from Studio to load its connector for this session. For an existing session, use **Applications → Connector files** in Studio. In Blender’s Scripting workspace, open the bundled **StudioScene.py** in the Text Editor and run it. Do not enable automatic execution for unrelated files. Choose the matching Blender version and check the connection. Confirm the file, scene, selected object names and unit scale before building. Opening a different file invalidates the previous edit token. Read the scene again.
+
 ## SketchUp and 3ds Max
 
-Select the installed edition in Studio and choose **Install bridge**. Save any open work, reopen that edition, and choose **Check connection** after a model opens. SketchUp uses the edition's Ruby plugin folder. 3ds Max loads the connector from the edition's user startup scripts folder and requires its bundled Python 3 and Qt components.
+Save your work and close the host first. Select the installed edition in Studio and choose **Install bridge** when offered. Reopen that edition, and choose **Check connection** after a model opens. SketchUp uses the edition's Ruby plugin folder. 3ds Max loads the connector from the edition's user startup scripts folder and requires its bundled Python 3 and Qt components.
 
-SketchUp 2024 and 3ds Max 2024 have been tested with a live model. SketchUp reports model and object bounds in inches and volumes for sampled solid groups or components. 3ds Max reports sampled object bounds in its system units. An edition needs the host APIs used by the connector, so test older editions with **Check connection** before building on a project.
+For a failed check, inspect SketchUp Extension Manager or the 3ds Max MAXScript Listener for startup errors. Keep your normal extension security settings. Previous Studio builds were tested with SketchUp 2024 and 3ds Max 2024. The 0.11.0 tests for these two hosts use simulated APIs. SketchUp reports model and object bounds in inches and volumes for sampled solid groups or components. 3ds Max reports sampled object bounds in its system units. An edition needs the host APIs used by the connector, so test older editions with **Check connection** before building on a project.
 
 ### Revit and AutoCAD Build tools in 0.8.7
 

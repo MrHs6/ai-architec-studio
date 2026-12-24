@@ -13,10 +13,12 @@ internal static class DynamoRunner
     // Use the Dynamo assemblies that belong to the running Revit edition.
     internal static object Run(UIApplication app, string path, string sampleDirectory, string? source = null, IReadOnlyDictionary<string,string>? inputs = null)
     {
+        var document = app.ActiveUIDocument?.Document ??
+            throw new InvalidOperationException("Open a Revit project before running Dynamo.");
         var displayPath = source ?? path;
         if (!displayPath.StartsWith(sampleDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
         {
-            var choice = TaskDialog.Show("Run Dynamo graph", $"Run this local graph in {app.ActiveUIDocument.Document.Title}?\n\n{displayPath}",
+            var choice = TaskDialog.Show("Run Dynamo graph", $"Run this local graph in {document.Title}?\n\n{displayPath}",
                 TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No, TaskDialogResult.No);
             if (choice != TaskDialogResult.Yes) throw new OperationCanceledException("Graph execution cancelled.");
         }
@@ -41,9 +43,10 @@ internal static class DynamoRunner
             var assembly = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "DynamoRevitDS")
                 ?? Assembly.LoadFrom(Path.Combine(revit, "DynamoRevitDS.dll"));
             var entry = assembly.GetType("Dynamo.Applications.DynamoRevit", true)!;
-            var modelProperty = entry.GetProperty("RevitDynamoModel")!;
+            var modelProperty = entry.GetProperty("RevitDynamoModel") ??
+                throw new InvalidOperationException("This Dynamo installation does not expose a Revit model.");
             dynamic? existing = modelProperty.GetValue(null);
-            if (existing != null && existing.State.ToString() == "StartedUI")
+            if (existing is not null && existing.State?.ToString() == "StartedUI")
                 throw new InvalidOperationException("Save and close the open Dynamo editor before running a graph from Studio.");
 
             dynamic data = Activator.CreateInstance(assembly.GetType("Dynamo.Applications.DynamoRevitCommandData", true)!)!;
@@ -55,8 +58,9 @@ internal static class DynamoRunner
             dynamic entryPoint = Activator.CreateInstance(entry)!;
             Result result = entryPoint.ExecuteCommand(data);
             dynamic? model = modelProperty.GetValue(null);
-            if (result != Result.Succeeded || model == null) throw new InvalidOperationException("Dynamo did not start the graph.");
-            dynamic workspace = model.CurrentWorkspace;
+            if (result != Result.Succeeded || model is null) throw new InvalidOperationException("Dynamo did not start the graph.");
+            dynamic workspace = model.CurrentWorkspace ??
+                throw new InvalidOperationException("Dynamo has no active workspace.");
             if (!string.Equals(path, (string)workspace.FileName, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Dynamo did not open the requested graph.");
             if (workspace.EvaluationCount == 0) workspace.Run();
@@ -81,7 +85,7 @@ internal static class DynamoRunner
             Directory.CreateDirectory(directory);
             var report = Path.Combine(directory, "dynamo-result.json");
             var status = issues.Count == 0 ? "evaluated" : "evaluated_with_issues";
-            File.WriteAllText(report, JsonSerializer.Serialize(new { graph = displayPath, inputs, project = app.ActiveUIDocument.Document.Title, status, issues, nodes }, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(report, JsonSerializer.Serialize(new { graph = displayPath, inputs, project = document.Title, status, issues, nodes }, new JsonSerializerOptions { WriteIndented = true }));
             return new { graph = displayPath, inputs, status, node_count = nodes.Count, issues, report };
         }
         finally { AppDomain.CurrentDomain.AssemblyResolve -= Resolve; }
