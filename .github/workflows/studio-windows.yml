@@ -28,6 +28,12 @@ jobs:
           dotnet-version: 8.0.x
       - name: Test local setup, connections and provider routing
         run: dotnet run --project desktop-tests/Studio.Acceptance.csproj -c Release -- --connections
+      - name: Test Windows setup, settings and compact workspace
+        timeout-minutes: 3
+        run: |
+          dotnet run --no-build --project desktop-tests/Studio.Acceptance.csproj -c Release -- --onboarding "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE) { throw 'Onboarding failed' }
+          dotnet run --no-build --project desktop-tests/Studio.Acceptance.csproj -c Release -- --layout "$env:RUNNER_TEMP/Layout.png"
       - name: Install WiX and prepare Revit SDK references
         shell: pwsh
         run: |
@@ -47,6 +53,10 @@ jobs:
           $revit = '2025.0.2.419','2026.0.0.9999' | ForEach-Object { "$env:RUNNER_TEMP/revit-$_/ref/net8.0" }
           $revit += "$env:RUNNER_TEMP/revit-2024.1.10.25/ref/net48"
           ./desktop/Package.ps1 -Wix "$env:RUNNER_TEMP/wix/wix.exe" -RevitSdkDirectories $revit
+      - name: Test MSI install and uninstall
+        env:
+          STUDIO_TEST_RUNNER: ${{ runner.environment }}
+        run: ./desktop-tests/InstallerSmoke.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: studio-windows-x64
