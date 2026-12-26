@@ -362,7 +362,8 @@ internal sealed class Workspace : IDisposable
     }
 
     internal static string ProviderError(string provider,int code) => $"{provider} · HTTP {code}. " + (code switch {
-        400 or 422 => "Check the model ID and its support for the requested image or design tools.",
+        400 or 422 => "Check the model ID, context length and support for images, PDFs or tools.",
+        413 => "The request is too large for this provider. Send fewer or smaller references.",
         401 => "The provider rejected the API key. Enter a valid key for this provider.",
         402 => "The provider requires more credit for this request.",
         403 => "The provider denied access. Check account, model permissions and network availability.",

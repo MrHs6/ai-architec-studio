@@ -18,7 +18,7 @@ public partial class StudioWindow
     void Row(string name,string mark,string color)
     {
         var panel=new StackPanel{Orientation=Orientation.Horizontal};
-        var icon=HostSetup.Find(installs,name,"Automatic")?.Icon();
+        var icon=HostInstall.StudioBrand(name) ?? HostSetup.Find(installs,name,"Automatic")?.Icon();
         if(icon!=null)panel.Children.Add(new Image{Source=icon,Width=31,Height=27,Stretch=Stretch.Uniform});
         else panel.Children.Add(HostMark.Draw(name,mark,color));
         panel.Children.Add(new TextBlock{Text=name=="Both"?"Rhino + Revit":name,Margin=new Thickness(9,0,0,0),VerticalAlignment=VerticalAlignment.Center});
@@ -43,51 +43,60 @@ public partial class StudioWindow
         var uri=ApplicationCatalog.Find(AppName)?.Docs;
         if(uri!=null)OpenLink(uri);
     }
-    static bool IsPdf(string path)=>Path.GetExtension(path).Equals(".pdf",StringComparison.OrdinalIgnoreCase);
-    static string? ImageMime(string path)=>Path.GetExtension(path).ToLowerInvariant() switch
+    internal bool TryAddReferences(IEnumerable<ChatReference> files)
     {
-        ".png"=>"image/png",".jpg" or ".jpeg"=>"image/jpeg",".webp"=>"image/webp",".gif"=>"image/gif",_=>null
-    };
-    static bool IsTextReference(string path)=>Path.GetExtension(path).ToLowerInvariant() is ".txt" or ".md" or ".csv" or ".json" or ".tsv" or ".xml" or ".log" or ".yaml" or ".yml" or ".svg" or ".ifc";
-    void SetAttachment(string path)
-    {
-        var file=new FileInfo(path);
-        if(!ChatArchive.ValidReference(file)){Status.Text="Choose a reference file up to 30 MB.";return;}
-        viewportAttachment=null;attachment=file.FullName;DisplayAttachment();
-        Status.Text="Reference attached · "+file.Name;
+        try { references.Add(files); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Status.Text = ex.Message;
+            return false;
+        }
+        DisplayAttachment();
+        return true;
     }
-    void ImageDrag(object sender,DragEventArgs e)
+    void ImageDrag(object sender, DragEventArgs e)
     {
-        e.Effects=!busy && e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
+        e.Effects = busy ? DragDropEffects.None : DragDropEffects.Copy;
+        e.Handled = true;
     }
-    void ImageDrop(object sender,DragEventArgs e)
+    void ImageDrop(object sender, DragEventArgs e)
     {
-        e.Handled=true;
-        if(busy || e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length!=1)return;
-        SetAttachment(files[0]);
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        e.Handled = true;
+        if (!busy) TryAddReferences(files.Select(path => new ChatReference(path)));
     }
     void DisplayAttachment()
     {
-        AttachmentBar.Visibility=Visibility.Collapsed;Thumb.Source=null;
-        if (viewportAttachment != null)
+        ReferenceRows.Children.Clear();
+        if (!busy && !voice.Recording) Status.Text = references.Items.Count == 0 ? Target + "  ·  Ready" : "References attached · " + references.Items.Count;
+        AttachmentBar.Visibility = references.Items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        FileLabel.Text = $"References {references.Items.Count}/{ChatReferences.Limit} · 30 MB total limit";
+        foreach (var item in references.Items)
         {
-            using var stream = new MemoryStream(viewportAttachment);
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();bitmap.CacheOption=BitmapCacheOption.OnLoad;bitmap.StreamSource=stream;bitmap.DecodePixelWidth=140;bitmap.EndInit();
-            Thumb.Source = bitmap;Thumb.Visibility = Visibility.Visible;FileLabel.Text = "Rhino viewport · vision model";
-            AttachmentBar.Visibility = Visibility.Visible;
-            return;
+            var row = new DockPanel();
+            var remove = new Button { Content = "×", ToolTip = "Remove " + item.Name, MinWidth = 30 };
+            System.Windows.Automation.AutomationProperties.SetName(remove, "Remove " + item.Name);
+            remove.Click += (_, _) => { if (!busy) { references.Remove(item); DisplayAttachment(); } };
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Add(remove);
+            if (item.ImageMime != null)
+            {
+                try
+                {
+                    using Stream stream = item.View != null ? new MemoryStream(item.View) : File.OpenRead(item.FilePath!);
+                    var image = new BitmapImage();
+                    image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad;
+                    image.StreamSource = stream; image.DecodePixelWidth = 80; image.EndInit(); image.Freeze();
+                    row.Children.Add(new Image { Source = image, Width = 32, Height = 30 });
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or FormatException or InvalidOperationException) { /* Filename remains visible. */ }
+            }
+            var label = item.Kind + " · " + item.Name;
+            row.Children.Add(new TextBlock { Text = label, ToolTip = label, Margin = new Thickness(6,0,6,0),
+                TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+            ReferenceRows.Children.Add(row);
         }
-        if(attachment==null)return;
-        FileLabel.Text=Path.GetFileName(attachment);
-        AttachmentBar.Visibility=Visibility.Visible;
-        if(ImageMime(attachment)==null){Thumb.Visibility=Visibility.Collapsed;return;}
-        Thumb.Visibility=Visibility.Visible;
-        try{
-            var image=new BitmapImage();
-            using var stream=File.OpenRead(attachment);image.BeginInit();image.CacheOption=BitmapCacheOption.OnLoad;image.StreamSource=stream;image.DecodePixelWidth=140;image.EndInit();image.Freeze();
-            Thumb.Source=image;FileLabel.Text=Path.GetFileName(attachment);AttachmentBar.Visibility=Visibility.Visible;
-        }catch{Thumb.Visibility=Visibility.Collapsed;}
     }
     void Shortcuts()
     {
@@ -110,7 +119,7 @@ public partial class StudioWindow
         if(Directory.Exists(folder))OpenLink(folder);
         else Status.Text="Connector files are missing. Repair Studio using the Windows installer.";
     }
-    void RemoveReference() { attachment=null; viewportAttachment=null; DisplayAttachment(); }
+    void RemoveReference() { references.Clear(); DisplayAttachment(); }
     void RemoveAttachment(object s,RoutedEventArgs e){if(!busy)RemoveReference();}
     async Task Dictate(string path,string key)
     {

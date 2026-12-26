@@ -174,8 +174,13 @@ public sealed partial class DesktopConnection
         var normal = direction.CrossProduct(Math.Abs(direction.Z) > 0.95 ? XYZ.BasisX : XYZ.BasisZ).Normalize();
         using var transaction = new Transaction(doc, "Studio · Host straight rebar");
         transaction.Start();
+#if NET10_0_OR_GREATER
+        using var ends = new BarTerminationsData(doc);
+        var rebar = Rebar.CreateFromCurves(doc, RebarStyle.Standard, barType, host, normal, new List<Curve> { axis }, ends, true, true)
+#else
         var rebar = Rebar.CreateFromCurves(doc, RebarStyle.Standard, barType, null, null, host, normal, new List<Curve> { axis },
             RebarHookOrientation.Left, RebarHookOrientation.Left, true, true)
+#endif
             ?? throw new InvalidOperationException("Revit did not create a straight bar.");
         if (rebar.GetHostId() != host.Id) throw new InvalidOperationException("Revit did not associate the bar with its intended host.");
         Commit(transaction);

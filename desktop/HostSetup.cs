@@ -15,8 +15,13 @@ internal sealed record HostInstall(string Name,string Edition,string Exe)
     static extern uint ExtractIconEx(string file,int index,out IntPtr large,IntPtr small,uint count);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool DestroyIcon(IntPtr icon);
+    internal static ImageSource? StudioBrand(string name) =>
+        name is "AutoCAD" or "Revit" or "3ds Max"
+            ? new BitmapImage(new Uri("pack://application:,,,/ArchiTecStudio;component/Assets/logo.png"))
+            : null;
     internal ImageSource? Icon()
     {
+        if (StudioBrand(Name) is {} brand) return brand;
         if(ExtractIconEx(Exe,0,out var icon,IntPtr.Zero,1)!=1 || icon==IntPtr.Zero)return null;
         try {
             var image=Imaging.CreateBitmapSourceFromHIcon(icon,Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(32,32));
@@ -191,6 +196,8 @@ internal static class HostSetup
         if(host.Name=="Revit"){
             var bundle=RevitBundle(host);
             if(bundle==null)return false;
+            // Marketplace installs the bridge and its manifest together.
+            if(File.Exists(Path.Combine(bundle,"Studio.addin"))) return false;
             var target=Path.Combine(RevitFolder(host),"ArchiTecStudio");
             var manifest = Path.Combine(RevitFolder(host),RevitManifest(host));
             return !File.Exists(manifest) ||
@@ -217,6 +224,7 @@ internal static class HostSetup
             throw new IOException($"Save your work and close {host.Name} {host.Edition} before installing its bridge.");
         if(host.Name=="Revit"){
             var bundle=RevitBundle(host)??throw new InvalidOperationException("This Studio build has no bridge package for the installed Revit runtime.");
+            if (File.Exists(Path.Combine(bundle,"Studio.addin"))) return Task.CompletedTask;
             var folder=RevitFolder(host);
             foreach(var file in Directory.EnumerateFiles(bundle,"*.dll"))
                 InstallFile(file,Path.Combine(folder,"ArchiTecStudio",Path.GetFileName(file)));

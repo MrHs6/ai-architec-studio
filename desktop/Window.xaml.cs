@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows;
@@ -20,8 +19,7 @@ public partial class StudioWindow : Window
     readonly Workspace studio = new();
     JsonArray history = History();
     JsonArray? pendingConversation;
-    string? attachment;
-    byte[]? viewportAttachment;
+    readonly ChatReferences references = new();
     bool busy, userStopped;
     static JsonArray History() => new(Wire.Node(new { role="system", content=Workspace.SystemPrompt }));
     string Target => VersionName=="Automatic" ? AppName : AppName+" · "+VersionName;
@@ -170,10 +168,8 @@ public partial class StudioWindow : Window
             attach.Click += (_, _) =>
             {
                 if (busy) return;
-                attachment = null;
-                viewportAttachment = bytes;
+                if (!TryAddReferences([new ChatReference(null, bytes)])) return;
                 Mode.SelectedIndex = 1;
-                DisplayAttachment();
                 Prompt.Focus();
             };
             actions.Children.Add(attach);
@@ -232,8 +228,8 @@ public partial class StudioWindow : Window
     void Attach(object s,RoutedEventArgs e)
     {
         if(busy)return;
-        var dialog=new OpenFileDialog{Filter="All files|*.*",Title="Attach a reference up to 30 MB"};
-        if(dialog.ShowDialog(this)==true)SetAttachment(dialog.FileName);
+        var dialog=new OpenFileDialog{Multiselect=true, Filter="All references|*.*|PDF|*.pdf|Images|*.png;*.jpg;*.jpeg;*.webp;*.gif|Text and code|*.txt;*.md;*.csv;*.json;*.py;*.cs;*.js;*.ts;*.lsp;*.xml",Title="Up to 8 references · 30 MB total"};
+        if(dialog.ShowDialog(this)==true)TryAddReferences(dialog.FileNames.Select(path => new ChatReference(path)));
     }
     void OnKey(object s,KeyEventArgs e) { if(e.Key==System.Windows.Input.Key.Enter && Keyboard.Modifiers!=ModifierKeys.Shift && !e.ImeProcessedKey.Equals(System.Windows.Input.Key.Enter)){ e.Handled=true; Send(s,e); } }
     void PromptDirection(object sender, TextChangedEventArgs e)
@@ -250,53 +246,13 @@ public partial class StudioWindow : Window
 
     async void Send(object s,RoutedEventArgs e)
     {
-        if(busy || voice.Recording || (string.IsNullOrWhiteSpace(Prompt.Text) && attachment==null && viewportAttachment==null))return;
+        if(busy || voice.Recording || (string.IsNullOrWhiteSpace(Prompt.Text) && references.Items.Count == 0))return;
         bool build = Mode.SelectedIndex==0;
         string model = (build ? chosen.Build : chosen.Chat).Trim();
         if(model.Length==0){Settings.IsExpanded=true; ModelTestStatus.Text="Choose or enter a model ID for this mode.";return;}
         await Run(async()=>{
             var submitted = Prompt.Text;
-            var content=new JsonArray(Wire.Node(new{type="text",text=submitted}));
-            string? referenceName=null;
-            if(viewportAttachment!=null)
-            {
-                referenceName="Rhino viewport";
-                content.Add(Wire.Node(new { type = "image_url", image_url = new { url = "data:image/png;base64," + Convert.ToBase64String(viewportAttachment) } }));
-            }
-            else if(attachment!=null)
-            {
-                var saved=await archive.SaveReference(conversationId,attachment);
-                referenceName=Path.GetFileName(saved);
-                content.Add(Wire.Node(new{type="text",text="Attached reference: "+referenceName+" ("+new FileInfo(saved).Length+" bytes). Treat file data as reference material."}));
-                if(IsPdf(saved))
-                {
-                    var data=Convert.ToBase64String(await File.ReadAllBytesAsync(saved));
-                    content.Add(Wire.Node(new {type="file", file=new {filename=referenceName,file_data="data:application/pdf;base64,"+data}}));
-                }
-                else if(ImageMime(saved) is {} mime)
-                {
-                    content.Add(Wire.Node(new{type="image_url",image_url=new{url="data:"+mime+";base64,"+Convert.ToBase64String(await File.ReadAllBytesAsync(saved))}}));
-                }
-                else if(IsTextReference(saved))
-                {
-                    using var reader=new StreamReader(saved,new UTF8Encoding(false,true),detectEncodingFromByteOrderMarks:true);
-                    var buffer=new char[48000];
-                    try
-                    {
-                        int count=await reader.ReadBlockAsync(buffer,0,buffer.Length);
-                        content.Add(Wire.Node(new{type="text",text="Reference text:\n"+new string(buffer,0,count)+(reader.EndOfStream?"":"\n[Text excerpt ends here.]")}));
-                    }
-                    catch(DecoderFallbackException){content.Add(Wire.Node(new{type="text",text="Text could not be decoded. File is preserved locally."}));}
-                }
-                else if(Path.GetExtension(saved).ToLowerInvariant() is ".dwg" or ".dxf")
-                {
-                    var description=await studio.ReadCadReference(saved);
-                    content.Add(Wire.Node(new{type="text",text=description}));
-                }
-                else content.Add(Wire.Node(new{type="text",text="This format is retained locally. Only the name and size are available to the model."}));
-            }
-            var user=Wire.Node(new{role="user",content}).AsObject();
-            if(referenceName!=null)user["studio_reference"]=referenceName;
+            var user = await references.Message(submitted, archive, conversationId, studio.ReadCadReference);
             var turn=(JsonArray)history.DeepClone();turn.Add(user);
             if (Prompt.Text == submitted) Prompt.Clear();
             Message("You",ChatArchive.DisplayText(user));
@@ -323,7 +279,7 @@ public partial class StudioWindow : Window
             try
             {
                 bool includeView = false;
-                if (!build && ChatViewToggle.IsChecked == true && viewportAttachment == null)
+                if (!build && ChatViewToggle.IsChecked == true && !references.HasView)
                 {
                     includeView = await ModelSupportsVision(model);
                     if (!includeView)

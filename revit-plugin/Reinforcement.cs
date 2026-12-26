@@ -194,8 +194,13 @@ public sealed partial class DesktopConnection
         transaction.SetFailureHandlingOptions(transaction.GetFailureHandlingOptions().SetFailuresPreprocessor(new SwitchbackFailures()).SetClearAfterRollback(true));
         foreach (var plan in plans)
         {
+#if NET10_0_OR_GREATER
+            using var ends = new BarTerminationsData(doc);
+            var bar = Rebar.CreateFromCurves(doc, plan.Style, plan.Type, host, plan.Normal, plan.Curves, ends, true, true)
+#else
             var bar = Rebar.CreateFromCurves(doc, plan.Style, plan.Type, null, null, host, plan.Normal,
                 plan.Curves, RebarHookOrientation.Left, RebarHookOrientation.Left, true, true)
+#endif
                 ?? throw new InvalidOperationException("Revit could not make a compatible bar shape.");
             if (plan.Quantity > 1)
             {

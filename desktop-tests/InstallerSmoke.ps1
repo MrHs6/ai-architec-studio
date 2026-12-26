@@ -30,10 +30,10 @@ if (Test-Path "$folder/ArchiTecStudio.exe") { throw 'Uninstall left the executab
 Write-Host "PASS per-user MSI $version install, bridge payload and uninstall"
 
 # Exercise the exact public upgrade path on this release, never on a developer machine.
-if ($version -eq '0.11.0') {
+if ($version -eq '1.1.0') {
     $previous = Join-Path $env:RUNNER_TEMP 'Studio-previous.msi'
-    Invoke-WebRequest 'https://github.com/MrHs6/ai-architec-studio/releases/download/v0.10.0/AI-Archi-Tec-Studio-0.10.0-x64.msi' -OutFile $previous
-    if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne 'be7cbd25b62dd6563d50032fc824d8ec691e9b66049a788e95dff5b392228577') {
+    Invoke-WebRequest 'https://github.com/MrHs6/ai-architec-studio/releases/download/v0.11.0/AI-Archi-Tec-Studio-0.11.0-x64.msi' -OutFile $previous
+    if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '8922529c851e97272062ce2c59fec534757eaba1d6fc467e604c863b10801f1d') {
         throw 'Previous installer checksum mismatch.'
     }
     Invoke-StudioMsi '/i' $previous
@@ -48,6 +48,6 @@ if ($version -eq '0.11.0') {
                 throw "Stale connector after upgrade: $script"
             }
         }
-        Write-Host "PASS 0.10.0 to $version upgrade, history marker and installed connector hashes"
+        Write-Host "PASS 0.11.0 to $version upgrade, history marker and installed connector hashes"
     } finally { Invoke-StudioMsi '/x' }
 }

@@ -82,14 +82,12 @@ internal sealed class ChatArchive
         return result;
     }
 
-    internal static bool ValidReference(FileInfo file)=>file.Exists && file.Length<=MaxReferenceBytes;
-
-    internal async Task<string> SaveReference(Guid conversation,string source)
+    internal async Task<string> SaveReference(Guid conversation,string source,long remaining)
     {
         var name=Path.GetFileName(source);
         if(string.IsNullOrEmpty(name))throw new IOException("Choose a reference file.");
         await using var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read,useAsync:true,bufferSize:81920);
-        if(input.Length>MaxReferenceBytes)throw new IOException("Choose a reference file up to 30 MB.");
+        if(input.Length==0 || input.Length>remaining)throw new IOException("Choose nonempty files totaling up to 30 MB.");
         var folder=Path.Combine(root,"References",conversation.ToString("N"),Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         var path=Path.Combine(folder,name);

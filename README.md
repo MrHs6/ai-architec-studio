@@ -2,6 +2,8 @@
 
 **The open-source Windows desktop application of the AI Archi-Tec architecture platform.** Created by [Hasan Sharif Askari](https://github.com/MrHs6), architectural designer and founder of [AI Archi-Tec](https://ai-arch.ir/).
 
+**1.1.0 release candidate** · [Marketplace packaging and verification](docs/verification-1.1.0.md). The download below is the previous public release.
+
 [Download Studio 0.11.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v0.11.0/AI-Archi-Tec-Studio-0.11.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v0.11.0) · [Connector guide](desktop/Quickstart.md) · [Test coverage](docs/verification-0.11.0.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
 
 ![Studio desktop workspace with Chat and Build controls](docs/01-workspace.png)
@@ -88,7 +90,7 @@ Connector coverage varies by version. A successful build tests packaging and sim
 
 ## Build from source
 
-On Windows with the .NET 8 SDK, clone this repository and run PowerShell from its root.
+On Windows with the .NET 11 SDK (11.0.101 or later), clone this repository and run PowerShell from its root.
 
 ```powershell
 git clone https://github.com/MrHs6/ai-architec-studio.git

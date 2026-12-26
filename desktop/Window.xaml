@@ -76,12 +76,15 @@
     </Style>
   </Border.Style>
   <StackPanel>
-    <DockPanel x:Name="AttachmentBar" Visibility="Collapsed" Margin="2,0,2,3">
-      <Button DockPanel.Dock="Right" Click="RemoveAttachment" ToolTip="Remove attachment" AutomationProperties.Name="Remove attachment">Remove</Button>
-      <Image x:Name="Thumb" Width="50" Height="42" DockPanel.Dock="Left" Stretch="UniformToFill"/>
-      <TextBlock x:Name="FileLabel" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis"
-                 ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-    </DockPanel>
+    <StackPanel x:Name="AttachmentBar" Visibility="Collapsed" Margin="4,0,4,4">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Click="RemoveAttachment" ToolTip="Remove all references">Clear all</Button>
+        <TextBlock x:Name="FileLabel" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+      </DockPanel>
+      <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+        <StackPanel x:Name="ReferenceRows"/>
+      </ScrollViewer>
+    </StackPanel>
     <Grid>
       <TextBlock Text="Describe a design or ask a question…" Foreground="{StaticResource Muted}" Margin="8,7" IsHitTestVisible="False">
         <TextBlock.Style>
@@ -93,7 +96,7 @@
           </Style>
         </TextBlock.Style>
       </TextBlock>
-      <TextBox x:Name="Prompt" AllowDrop="True" PreviewDragOver="ImageDrag" Drop="ImageDrop" TextChanged="PromptDirection"
+      <TextBox x:Name="Prompt" AllowDrop="True" PreviewDragOver="ImageDrag" PreviewDrop="ImageDrop" TextChanged="PromptDirection"
                ToolTip="Write a message · Enter to send · Shift+Enter for a new line" AutomationProperties.Name="Message"
                Background="Transparent" BorderThickness="0" AcceptsReturn="True" TextWrapping="Wrap"
                MinHeight="46" MaxHeight="130" VerticalScrollBarVisibility="Auto" PreviewKeyDown="OnKey"/>
@@ -118,7 +121,7 @@
               </ListBoxItem>
             </ListBox>
           </Border>
-          <Button Style="{StaticResource IconButton}" Click="Attach" ToolTip="Attach any reference file up to 30 MB" AutomationProperties.Name="Attach reference"><studio:StudioGlyph Kind="attach"/></Button>
+          <Button Style="{StaticResource IconButton}" Click="Attach" ToolTip="Attach up to 8 references · 30 MB total · PDF, images, text and code" AutomationProperties.Name="Attach reference"><studio:StudioGlyph Kind="attach"/></Button>
           <Button Style="{StaticResource IconButton}" Click="ComposerMenu" ToolTip="Document tools" AutomationProperties.Name="Document tools"><studio:StudioGlyph Kind="tools"/></Button>
           <ToggleButton x:Name="ChatViewToggle" Style="{StaticResource ToolToggleButton}" Visibility="Collapsed"
                         ToolTip="Include active view in Chat" AutomationProperties.Name="Include active view in Chat">

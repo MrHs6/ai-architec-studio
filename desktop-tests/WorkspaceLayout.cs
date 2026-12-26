@@ -41,6 +41,29 @@ internal static class WorkspaceLayout
                 if(!settings.IsVisible && settings.Visibility!=Visibility.Visible)throw new Exception("Settings not accessible");
                 if(edit.ActualWidth<150 || edit.ActualHeight<32)throw new Exception("Compact composer unusable");
                 settings.IsExpanded=false;
+                var inputs = Enumerable.Range(1,8).Select(i => {
+                    var path = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(output))!, Guid.NewGuid()+".py");
+                    File.WriteAllText(path,"# test");
+                    return new ChatReference(path);
+                }).ToList();
+                try
+                {
+                    if (!window.TryAddReferences(inputs)) throw new Exception("Cannot attach eight references.");
+                    content.Measure(new Size(410,570));content.Arrange(new Rect(0,0,410,570));content.UpdateLayout();
+                    var rows = (StackPanel)window.FindName("ReferenceRows");
+                    if (rows.Children.Count != 8 || edit.ActualHeight < 32) throw new Exception("Compact reference layout failed.");
+                    var preview=new RenderTargetBitmap(410,570,96,96,PixelFormats.Pbgra32);
+                    preview.Render(content);
+                    var frame=new PngBitmapEncoder();frame.Frames.Add(BitmapFrame.Create(preview));
+                    using (var file=File.Create(output+".references.png")) frame.Save(file);
+                    var remove = ((DockPanel)rows.Children[0]).Children.OfType<Button>().Single();
+                    remove.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (rows.Children.Count != 7) throw new Exception("Could not remove reference.");
+                    var bar = (StackPanel)window.FindName("AttachmentBar");
+                    ((DockPanel)bar.Children[0]).Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (bar.Visibility != Visibility.Collapsed) throw new Exception("Clear all failed.");
+                }
+                finally { foreach (var input in inputs) File.Delete(input.FilePath!); }
                 window.SetRail(true);
                 content.Measure(new Size(990,720));content.Arrange(new Rect(0,0,990,720));content.UpdateLayout();
                 var bmp=new RenderTargetBitmap(990,720,96,96,PixelFormats.Pbgra32);bmp.Render(content);

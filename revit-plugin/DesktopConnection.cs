@@ -63,6 +63,7 @@ public sealed partial class DesktopConnection : IExternalApplication, IExternalE
 
     public Result OnStartup(UIControlledApplication application)
     {
+        StudioCommand.Register(application);
         signal = ExternalEvent.Create(this);
         application.ControlledApplication.DocumentClosing += ForgetDocument;
         application.Idling += PublishActiveContext;

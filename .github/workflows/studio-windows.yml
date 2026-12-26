@@ -25,7 +25,9 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: |
+            8.0.x
+            11.0.x
       - name: Test local setup, connections and provider routing
         run: dotnet run --project desktop-tests/Studio.Acceptance.csproj -c Release -- --connections
       - name: Test Windows setup, settings and compact workspace

@@ -21,6 +21,7 @@ internal static class ConnectionTests
         }
         finally { folder.Delete(true); }
         ReleaseChecks.Verify();
+        await ReferenceChecks.Verify();
         if (!SceneHost.MatchesEdition("4.x","4.3.2") || !SceneHost.MatchesEdition("4.3","4.3.2") ||
             SceneHost.MatchesEdition("4.3","4.30.0") || SceneHost.MatchesEdition("2025","2026"))
             throw new Exception("Incorrect connector edition matching.");

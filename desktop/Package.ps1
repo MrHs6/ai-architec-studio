@@ -3,6 +3,7 @@ param(
     [string]$Wix='wix',
     [string]$WixUiExtension='WixToolset.UI.wixext',
     [string[]]$RevitSdkDirectories=@(),
+    [switch]$Marketplace,
     [string]$Yak,
     [string]$RhinoBridgeSource,
     [string]$SigningThumbprint,
@@ -36,6 +37,7 @@ if ($runtimeSignature.Status -ne 'Valid' -or
     $runtimeSignature.SignerCertificate.Subject -notmatch '(^|,\s*)O=Microsoft Corporation(,|$)') {
     throw 'The bundled .NET diagnostic executable failed Microsoft publisher verification.'
 }
+if (Test-Path "$app/Microsoft.DiaSymReader.Native.amd64.dll") {throw 'Unexpected Windows PDB reader in release.'}
 Sign-PublisherFile "$app/ArchiTecStudio.exe"
 Sign-PublisherFile "$app/ArchiTecStudio.dll"
 $revitInstallations=Get-ChildItem (Join-Path $env:ProgramFiles 'Autodesk') -Directory -Filter 'Revit *' -ErrorAction SilentlyContinue
@@ -139,3 +141,4 @@ Sign-PublisherFile $stagedInstaller
 Move-Item -LiteralPath $stagedInstaller -Destination "$root/outputs/$installerName" -Force
 $hash=(Get-FileHash -LiteralPath "$root/outputs/$installerName" -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$root/outputs/SHA256SUMS.txt" -Value "$hash  $installerName" -Encoding ascii
+if ($Marketplace) { & "$root/marketplace/Bundle.ps1" -App $app -Sdk $Sdk }
