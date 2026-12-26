@@ -1,10 +1,10 @@
-# AI Archi-Tec Studio 1.1.0 · Windows release candidate
+# AI Archi-Tec Studio 1.1.0 · Windows release
 
 ## Deliverables
 
 Submit the ZIP containing AIArchiTecStudio.bundle for the standard Autodesk installer route. The separate x64 MSI is a per-user desktop installer for direct distribution. It does not install the Marketplace ribbon or request elevation. Do not upload it as a custom Marketplace installer.
 
-The publisher registration and trade compliance form, Autodesk review, signing and resubmission are separate from this source change. No publisher signature has been applied. Use current product screenshots from this release when updating the listing. Replace older screenshots showing host logos.
+The publisher registration, trade compliance review and Autodesk review are handled in the Marketplace process. The distributed MSI and Marketplace binaries are unsigned. The packaging script can sign all first-party executable modules with a valid code-signing certificate and the /tr RFC 3161 timestamp service. Use current product screenshots from this release when updating the listing. Replace older screenshots showing host logos.
 
 ## Build
 
@@ -22,7 +22,7 @@ The general Windows CI builds the direct MSI. The optional Marketplace build nee
 ## Changes and evidence
 
 - The desktop version and both ribbon entry points use 1.1.0. The independent Rhino bridge retains its existing version.
-- Studio uses its own app icon for Autodesk entries. AutoCAD uses the AIARCHITEC command, a ribbon button and tooltip-scoped F1 handling. Revit uses SetContextualHelp on the Open Studio button. Both help pages are included in the bundle.
+- Studio uses original color-coded workflow pictograms across the entire app list and connection tiles. AutoCAD uses the AIARCHITEC command, a ribbon button and tooltip-scoped F1 handling. Revit uses SetContextualHelp on the Open Studio button. Both help pages are included in the bundle.
 - The previous Windows runtime was replaced. The .NET 11 native compression binary reports zlib-ng 2.2.5. The optional Windows PDB reader still contained zlib 1.2.13, so release builds without debug symbols omit it from the runtime assets. Studio has no direct dependency on that reader. The Marketplace payload excludes the legacy net48 adapter. WebView2 SDK is now 1.0.4443.33.
 - The email's generic .NET 2.1, 6 and 8 findings did not identify filenames. No exact per-file mapping or clean Autodesk scan is claimed. NuGet reported no vulnerable packages in the restored dependency graphs for the desktop, acceptance tests, AutoCAD, Revit and Rhino projects. This does not cover every host version, native code or the Autodesk scanner.
 - Revit 2027 compilation exposed a removed rebar API. The new API uses BarTerminationsData for the two affected no-hook operations. Existing host targets retain the former overload. Verify on a disposable structural test model before relying on output.

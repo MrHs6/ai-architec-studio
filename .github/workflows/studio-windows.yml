@@ -6,6 +6,7 @@ on:
     tags: ['v*']
     paths:
       - 'desktop/**'
+      - 'marketplace/**'
       - 'desktop-tests/**'
       - 'revit-plugin/**'
       - 'shared/**'
@@ -85,6 +86,10 @@ jobs:
           installer="AI-Archi-Tec-Studio-${GITHUB_REF_NAME#v}-x64.msi"
           test -f "$installer"
           sha256sum --check SHA256SUMS.txt
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already published by the maintainer."
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" "$installer" SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "AI Archi-Tec Studio ${GITHUB_REF_NAME#v} for Windows" \
