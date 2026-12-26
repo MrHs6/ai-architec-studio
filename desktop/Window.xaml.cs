@@ -32,7 +32,7 @@ public partial class StudioWindow : Window
         apiKey = key;
         Mode.SelectionChanged += (_, _) => UpdateChatViewControl();
         recordingClock.Tick+=(_,_)=>Status.Text="Recording · "+recordingTime.Elapsed.ToString(@"mm\:ss")+" · click Stop to transcribe";
-        foreach(var app in ApplicationCatalog.All) Row(app.Name,app.Mark,app.Color);
+        foreach(var app in ApplicationCatalog.All) Row(app.Name);
         BuildTiles();
         var revitSessions=System.Diagnostics.Process.GetProcessesByName("Revit");
         Host.SelectedIndex=revitSessions.Length==1 ? 1 : 0;

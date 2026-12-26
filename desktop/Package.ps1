@@ -19,7 +19,12 @@ $app=Join-Path $stage 'App'
 if ($SigningThumbprint -and $RhinoBridgeSource) {
     throw 'Build the Rhino bridge from source when signing the release payload.'
 }
-if ($SigningThumbprint) { $SignTool=(Get-Command $SignTool).Source }
+if ($SigningThumbprint) {
+    $SignTool=(Get-Command $SignTool).Source
+    $certificate=Get-Item -LiteralPath "Cert:/CurrentUser/My/$SigningThumbprint"
+    if (!$certificate.HasPrivateKey -or $certificate.NotAfter -le (Get-Date) -or $certificate.NotBefore -gt (Get-Date)) {throw 'An active code signing certificate with private key is required.'}
+    if ($certificate.EnhancedKeyUsageList.ObjectId -notcontains '1.3.6.1.5.5.7.3.3') {throw 'The certificate is not valid for code signing.'}
+}
 
 function Sign-PublisherFile([string]$File) {
     if (!$SigningThumbprint) { return }
@@ -141,4 +146,4 @@ Sign-PublisherFile $stagedInstaller
 Move-Item -LiteralPath $stagedInstaller -Destination "$root/outputs/$installerName" -Force
 $hash=(Get-FileHash -LiteralPath "$root/outputs/$installerName" -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$root/outputs/SHA256SUMS.txt" -Value "$hash  $installerName" -Encoding ascii
-if ($Marketplace) { & "$root/marketplace/Bundle.ps1" -App $app -Sdk $Sdk }
+if ($Marketplace) { & "$root/marketplace/Bundle.ps1" -App $app -Sdk $Sdk -SigningThumbprint $SigningThumbprint -SignTool $SignTool }

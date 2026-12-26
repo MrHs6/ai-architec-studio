@@ -15,13 +15,12 @@ public partial class StudioWindow
     string AppName=>(Host.SelectedItem as ListBoxItem)?.Tag as string ?? "Rhino";
     string VersionName=>Edition.SelectedItem as string ?? "Automatic";
     static Brush ColorBrush(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex)!;
-    void Row(string name,string mark,string color)
+    void Row(string name)
     {
         var panel=new StackPanel{Orientation=Orientation.Horizontal};
-        var icon=HostInstall.StudioBrand(name) ?? HostSetup.Find(installs,name,"Automatic")?.Icon();
-        if(icon!=null)panel.Children.Add(new Image{Source=icon,Width=31,Height=27,Stretch=Stretch.Uniform});
-        else panel.Children.Add(HostMark.Draw(name,mark,color));
-        panel.Children.Add(new TextBlock{Text=name=="Both"?"Rhino + Revit":name,Margin=new Thickness(9,0,0,0),VerticalAlignment=VerticalAlignment.Center});
+        panel.Children.Add(HostMark.Draw(name));
+        panel.Children.Add(new TextBlock{Text=name=="Both"?"Rhino + Revit":name,Margin=new Thickness(9,0,0,0),VerticalAlignment=VerticalAlignment.Center, TextTrimming=TextTrimming.CharacterEllipsis});
+        panel.ToolTip=name=="Both"?"Rhino + Revit":name;
         Host.Items.Add(new ListBoxItem{Tag=name,Content=panel});
     }
     bool switching;

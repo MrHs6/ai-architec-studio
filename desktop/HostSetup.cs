@@ -1,34 +1,11 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
 namespace Studio;
 
-internal sealed record HostInstall(string Name,string Edition,string Exe)
-{
-    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
-    static extern uint ExtractIconEx(string file,int index,out IntPtr large,IntPtr small,uint count);
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    static extern bool DestroyIcon(IntPtr icon);
-    internal static ImageSource? StudioBrand(string name) =>
-        name is "AutoCAD" or "Revit" or "3ds Max"
-            ? new BitmapImage(new Uri("pack://application:,,,/ArchiTecStudio;component/Assets/logo.png"))
-            : null;
-    internal ImageSource? Icon()
-    {
-        if (StudioBrand(Name) is {} brand) return brand;
-        if(ExtractIconEx(Exe,0,out var icon,IntPtr.Zero,1)!=1 || icon==IntPtr.Zero)return null;
-        try {
-            var image=Imaging.CreateBitmapSourceFromHIcon(icon,Int32Rect.Empty,BitmapSizeOptions.FromWidthAndHeight(32,32));
-            image.Freeze();return image;
-        }finally{DestroyIcon(icon);}
-    }
-}
+internal sealed record HostInstall(string Name,string Edition,string Exe);
 
 internal static class HostSetup
 {

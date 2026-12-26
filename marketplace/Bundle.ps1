@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$App,
-    [string]$Sdk='dotnet'
+    [string]$Sdk='dotnet',
+    [string]$SigningThumbprint,
+    [string]$SignTool='signtool.exe'
 )
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
@@ -37,7 +39,14 @@ foreach ($cad in @(
     if ($LASTEXITCODE) {throw 'AutoCAD launcher build failed.'}
     $dir="Contents/AutoCAD/$($cad.min)"
     New-Item -ItemType Directory -Path "$bundle/$dir" -Force | Out-Null
-    Copy-Item -LiteralPath "$out/ArchiTec.AutoCAD.dll" -Destination "$bundle/$dir"
+    $launcher = "$out/ArchiTec.AutoCAD.dll"
+    if ($SigningThumbprint) {
+        & $SignTool sign /sha1 $SigningThumbprint /fd SHA256 /tr "http://timestamp.digicert.com" /td SHA256 $launcher
+        if ($LASTEXITCODE) {throw "AutoCAD launcher signing failed."}
+        & $SignTool verify /pa $launcher
+        if ($LASTEXITCODE) {throw "AutoCAD launcher signature verification failed."}
+    }
+    Copy-Item -LiteralPath $launcher -Destination "$bundle/$dir"
     $xml+=@"
  <Components>
    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="$($cad.min)" SeriesMax="$($cad.max)" />

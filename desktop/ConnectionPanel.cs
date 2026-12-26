@@ -17,8 +17,7 @@ public partial class StudioWindow
         {
             var tile=new Button{ToolTip=app.Name+" "+app.Edition,Padding=new Thickness(5),Width=36,Height=34,Tag=app.Name};
             AutomationProperties.SetName(tile,"Select "+app.Name+" "+app.Edition);
-            var icon=app.Icon();
-            tile.Content=icon!=null?new Image{Source=icon,Width=23,Height=23}:new TextBlock{Text=ApplicationCatalog.Find(app.Name)?.Mark??app.Name};
+            tile.Content=HostMark.Draw(app.Name,24);
             tile.Click+=(_,_)=>{
                 if(busy||voice.Recording)return;
                 Host.SelectedItem=Host.Items.Cast<ListBoxItem>().First(i=>Equals(i.Tag,app.Name));
