@@ -9,6 +9,7 @@ internal sealed class StudioApplication : Application
     internal StudioApplication()
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Appearance.Current.FollowWindows(this);
         Startup += (_, _) => OpenOnboarding();
         Exit += (_, _) => CloseWorkspace();
     }

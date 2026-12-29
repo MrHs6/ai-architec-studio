@@ -27,7 +27,7 @@ internal static class ChatOutput
         {
             if(span.StartsWith("**") && span.EndsWith("**") && span.Length>4)target.Add(new Bold(new Run(span[2..^2])));
             else if(span.StartsWith("`") && span.EndsWith("`") && span.Length>2)
-                target.Add(new Run(span[1..^1]){FontFamily=new FontFamily("Consolas"),Foreground=Brushes.Plum,FlowDirection=FlowDirection.LeftToRight});
+                target.Add(new Run(span[1..^1]){FontFamily=new FontFamily("Consolas"),Foreground=Appearance.Paint("Link"),FlowDirection=FlowDirection.LeftToRight});
             else if(span.StartsWith('*')&&span.EndsWith('*')&&span.Length>2)target.Add(new Italic(new Run(span[1..^1])));
             else target.Add(new Run(span));
         }
@@ -61,7 +61,7 @@ internal static class ChatOutput
             }
             list.ListItems.Add(new ListItem(paragraph));
         }
-        return new RichTextBox(document){IsReadOnly=true,Foreground=Brushes.WhiteSmoke,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0)};
+        return new RichTextBox(document){IsReadOnly=true,Foreground=Appearance.Paint("Ink"),Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0)};
     }
     internal static string Csv(IEnumerable<string[]> rows)=>string.Join("\r\n",rows.Select(row=>string.Join(",",row.Select(c=>"\""+c.Replace("\"","\"\"")+"\""))));
     internal static string[] Cells(string line)=>Regex.Split(line.Trim().Trim('|'),@"(?<!\\)\|").Select(c=>c.Trim().Replace("\\|","|")).ToArray();
@@ -94,8 +94,8 @@ internal static class ChatOutput
                         var body=new TextBlock{TextWrapping=TextWrapping.Wrap,FlowDirection=Direction(rows[r][c]),FontWeight=r==0?FontWeights.SemiBold:FontWeights.Normal};
                         AddInlines(body.Inlines,rows[r][c]);
                         var cell=new Border{Padding=new Thickness(10,7,10,7),
-                            Background=r==0?new SolidColorBrush(Color.FromRgb(64,51,80)):r%2==0?new SolidColorBrush(Color.FromRgb(38,31,48)):Brushes.Transparent,
-                            BorderBrush=new SolidColorBrush(Color.FromRgb(71,61,83)),BorderThickness=new Thickness(0,0,.5,.5),Child=body};
+                            Background=r==0?Appearance.Paint("Selected"):r%2==0?Appearance.Paint("ChipFill"):Brushes.Transparent,
+                            BorderBrush=Appearance.Paint("Edge"),BorderThickness=new Thickness(0,0,.5,.5),Child=body};
                         Grid.SetRow(cell,r);Grid.SetColumn(cell,c);grid.Children.Add(cell);
                     }
                 }

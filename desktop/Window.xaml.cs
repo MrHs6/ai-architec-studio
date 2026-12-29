@@ -124,7 +124,7 @@ public partial class StudioWindow : Window
         stack.Children.Add(new TextBlock
         {
             Text = label,
-            Foreground = ColorBrush(outgoing ? "#E3CCFD" : "#CAB3EA"),
+            Foreground = Appearance.Paint(outgoing ? "Link" : "Muted"),
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 3)
@@ -137,7 +137,7 @@ public partial class StudioWindow : Window
             var copy=new Button{Content="Copy",ToolTip="Copy the complete response"};
             copy.Click+=(_,_)=>{try{Clipboard.SetText(body);Status.Text="Response copied";}catch(System.Runtime.InteropServices.ExternalException){Status.Text="Clipboard is busy. Try again."; }};
             actions.Children.Add(copy);actions.Children.Add(save);stack.Children.Add(actions);
-        }else if(label=="Tool receipt")stack.Children.Add(new Expander{Header="Execution details",Foreground=Brushes.Lavender,Content=ChatOutput.Text(body,true)});
+        }else if(label=="Tool receipt")stack.Children.Add(new Expander{Header="Execution details",Foreground=Appearance.Paint("Link"),Content=ChatOutput.Text(body,true)});
         else stack.Children.Add(ChatOutput.Text(body));
         Messages.Children.Add(new Border
         {

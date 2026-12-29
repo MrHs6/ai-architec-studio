@@ -109,7 +109,7 @@ public partial class StudioWindow
         dialog.Content=new ScrollViewer {Content=body, VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         var artwork=new Border {Height=74, CornerRadius=new CornerRadius(9), BorderBrush=(Brush)FindResource("Edge"), BorderThickness=new Thickness(1), Background=new ImageBrush(new System.Windows.Media.Imaging.BitmapImage(
             new Uri("pack://application:,,,/ArchiTecStudio;component/Assets/"+(page=="About the studio"?"about.jpg":"hero-wave.jpg")))) {Stretch=Stretch.UniformToFill}};
-        body.Children.Add(artwork);
+        if(page!="Studio settings") body.Children.Add(artwork);
         body.Children.Add(new TextBlock {Text=page, FontWeight=FontWeights.SemiBold, FontSize=24, Margin=new Thickness(2,16,0,5)});
         void Detail(string text) => body.Children.Add(new TextBlock {Text=text, TextWrapping=TextWrapping.Wrap, Foreground=(Brush)FindResource("Muted"), Margin=new Thickness(2,0,0,12)});
         void ActionRow(string icon,string label,Action action) =>
@@ -118,6 +118,7 @@ public partial class StudioWindow
         {
             case "Studio settings":
                 Detail("OpenRouter · Verified key");
+                Appearance.Current.AddPicker(body);
                 AddUpdateControls(dialog,body);
                 ActionRow("book","Release notes and checksums",()=>OpenLink(StudioUpdate.Releases));
                 ActionRow("link","Application connections",()=>{ShowChat();ConnectPanel.Visibility=Visibility.Visible;UpdateSetup();});

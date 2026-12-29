@@ -48,7 +48,7 @@ public partial class StudioWindow
     void RefreshSetup()
     {
         var install=SelectedInstall;
-        foreach(Button tile in HostTiles.Children)tile.Background=Equals(tile.Tag,AppName)?ColorBrush("#463754"):Brushes.Transparent;
+        foreach(Button tile in HostTiles.Children)tile.Background=Equals(tile.Tag,AppName)?Appearance.Paint("Selected"):Brushes.Transparent;
         var route=Connections.Route(Target);
         bool custom=route=="Connector required";
         bool unsupportedRevit=install is { Name: "Revit" } && !HostSetup.SupportsRevit(install);
@@ -80,7 +80,7 @@ public partial class StudioWindow
     static void Step(TextBlock label,string title,bool complete)
     {
         label.Text=(complete?"✓  ":"○  ")+title;
-        label.Foreground=ColorBrush(complete?"#94D5B3":"#B6AFBF");
+        label.Foreground=Appearance.Paint(complete?"Success":"Muted");
     }
     async void InstallBridgeClick(object s,RoutedEventArgs e)
     {

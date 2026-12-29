@@ -28,7 +28,7 @@ public partial class StudioWindow
     void ProviderMenu(object s,RoutedEventArgs e){ShowChat();Settings.IsExpanded=!Settings.IsExpanded;}
     void Menu(Button anchor,params (string title,Action command)[] items)
     {
-        var popup=new ContextMenu{Style=(Style)FindResource("PopupMenu"),PlacementTarget=anchor,Placement=PlacementMode.Bottom,Background=ColorBrush("#282331"),Foreground=Brushes.White};
+        var popup=new ContextMenu{Style=(Style)FindResource("PopupMenu"),PlacementTarget=anchor,Placement=PlacementMode.Bottom,Background=Appearance.Paint("Sheet"),Foreground=Appearance.Paint("Ink")};
         foreach(var (title,command) in items)
         {
             var icon=title switch {
@@ -83,11 +83,11 @@ public partial class StudioWindow
     {
         if(activity==null){
             activity=new StackPanel{Margin=new Thickness(10,5,10,5)};
-            Messages.Children.Add(new Expander{Header="Activity",IsExpanded=true,Foreground=Brushes.Lavender,Content=activity,Margin=new Thickness(4,4,4,6)});
+            Messages.Children.Add(new Expander{Header="Activity",IsExpanded=true,Foreground=Appearance.Paint("Link"),Content=activity,Margin=new Thickness(4,4,4,6)});
         }
         if(state=="running" || currentStep==null){currentStep=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new Thickness(0,2,0,2)};activity.Children.Add(currentStep);}
         currentStep.Text=(state=="done"?"✓  ":state=="failed"?"!  ":"◌  ")+text;
-        currentStep.Foreground=ColorBrush(state=="failed"?"#FFADAC":state=="done"?"#A7D8CB":"#CDB7FF");
+        currentStep.Foreground=Appearance.Paint(state=="failed"?"Failure":state=="done"?"Success":"Link");
         Status.Text=text;
         if(state=="done" || state=="failed")currentStep=null;
         Scroll.ScrollToEnd();

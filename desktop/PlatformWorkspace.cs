@@ -101,7 +101,7 @@ public partial class StudioWindow
 
     internal static void DarkCaption(IntPtr hwnd)
     {
-        int enabled = 1, caption = 0x151110;
+        int enabled = Appearance.Current.Dark ? 1 : 0, caption = enabled == 1 ? 0x151111 : 0xFAFCFF;
         DwmSetWindowAttribute(hwnd, 20, ref enabled, sizeof(int));
         DwmSetWindowAttribute(hwnd, 35, ref caption, sizeof(int));
     }

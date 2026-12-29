@@ -14,7 +14,6 @@ public partial class StudioWindow
     readonly VoiceInput voice=new();
     string AppName=>(Host.SelectedItem as ListBoxItem)?.Tag as string ?? "Rhino";
     string VersionName=>Edition.SelectedItem as string ?? "Automatic";
-    static Brush ColorBrush(string hex)=>(Brush)new BrushConverter().ConvertFromString(hex)!;
     void Row(string name)
     {
         var panel=new StackPanel{Orientation=Orientation.Horizontal};

@@ -15,6 +15,16 @@ internal static class Onboarding
         var thread=new Thread(()=>{
             try{
                 var app=new Application();
+                var isolated = Appearance.Current = new Appearance(directory);
+                var choices = new StackPanel();
+                isolated.AddPicker(choices);
+                var choice = choices.Children.OfType<ComboBox>().Single();
+                foreach (var m in new[]{Appearance.Mode.Light,Appearance.Mode.Dark,Appearance.Mode.System})
+                {
+                    choice.SelectedIndex=(int)m;
+                    if (new Appearance(directory).Choice!=m) throw new Exception("Appearance not saved");
+                }
+                Appearance.Current.Apply(Appearance.Mode.Dark);
                 var welcome = new WelcomeWindow();
                 if (((FrameworkElement)welcome.FindName("TermsStep")).Visibility != Visibility.Visible ||
                     ((FrameworkElement)welcome.FindName("KeyStep")).Visibility != Visibility.Collapsed ||
@@ -55,6 +65,19 @@ internal static class Onboarding
                                 !panel.Children.OfType<Button>().Any(b => b.Name == "CheckStudioUpdate" && b.IsEnabled))
                                 throw new Exception("Missing update check in Studio settings.");
                             Render((FrameworkElement)account.Content,382,515,Path.Combine(directory,"Studio-Account.png"));
+                            var pickerMode = panel.Children.OfType<ComboBox>().Single(b=>b.Name=="AppearanceMode");
+                            if(pickerMode.Items.Count!=3)throw new Exception("Missing appearance choices");
+                            foreach(var theme in new[]{Appearance.Mode.Light,Appearance.Mode.Dark})
+                            {
+                                pickerMode.SelectedIndex=(int)theme;
+                                if(((SolidColorBrush)workspace.Foreground).Color!=Appearance.Current["Ink"] ||
+                                   ((SolidColorBrush)account.Foreground).Color!=Appearance.Current["Ink"] ||
+                                   ((SolidColorBrush)welcome.Foreground).Color!=Appearance.Current["Ink"] ||
+                                   ((RadialGradientBrush)account.Background).GradientStops[0].Color!=Appearance.Current["Glow"])
+                                    throw new Exception("Appearance not refreshed: "+theme);
+                                Render((FrameworkElement)workspace.Content,1000,720,Path.Combine(directory,$"Workspace-{theme}.png"));
+                                Render((FrameworkElement)account.Content,382,610,Path.Combine(directory,$"Settings-{theme}.png"));
+                            }
                         }finally{account.Close();}
                     }catch(Exception ex){dialogError=ex; foreach(Window w in workspace.OwnedWindows)w.Close();}
                 }));
@@ -73,7 +96,7 @@ internal static class Onboarding
         view.Measure(new Size(w,h));view.Arrange(new Rect(0,0,w,h));view.UpdateLayout();
         var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
         var background=new DrawingVisual();
-        using(var draw=background.RenderOpen()){draw.DrawRectangle(new SolidColorBrush(Color.FromRgb(16,17,21)),null,new Rect(0,0,w,h));}
+        using(var draw=background.RenderOpen()){draw.DrawRectangle(Window.GetWindow(view)?.Background ?? Appearance.Paint("Canvas"),null,new Rect(0,0,w,h));}
         bitmap.Render(background);bitmap.Render(view);
         var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bitmap));
         using var file=File.Create(path);png.Save(file);

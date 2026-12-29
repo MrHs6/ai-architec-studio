@@ -1,5 +1,9 @@
 # AI Archi-Tec Studio for Windows x64
 
+## Appearance
+
+Open **… → Studio settings → Appearance**. Select **Light**, **Dark** or **System** (default) to follow the Windows app theme. Changes apply immediately and are remembered for this Windows user.
+
 1. Install the MSI and launch **AI Archi-Tec Studio** from Start.
 2. Read the terms and select **I accept the terms and continue**. Acceptance is stored for your Windows user. No Studio account, website approval or subscription is required.
 3. Enter your own [OpenRouter API key](https://openrouter.ai/settings/keys). Choose whether to remember it with Windows user protection. Select **Verify key and choose models**.

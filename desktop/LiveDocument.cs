@@ -107,7 +107,7 @@ public partial class StudioWindow
             string.Join("  ·  ", new[] { Workspace.HostName(current.Target), current.Edition, current.View }
                 .Where(value => !string.IsNullOrWhiteSpace(value)));
         LiveButton.IsEnabled = current != null && Connections.Route(LiveTarget) != "Connector required";
-        DocumentDot.Fill = ColorBrush(current == null ? "#777487" : "#6FE3B2");
+        DocumentDot.Fill = Appearance.Paint(current == null ? "Idle" : "Success");
     }
 
     static bool RecentHeartbeat(string host, int pid)
