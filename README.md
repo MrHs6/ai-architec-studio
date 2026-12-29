@@ -2,11 +2,13 @@
 
 **The open-source Windows desktop application of the AI Archi-Tec architecture platform.** Created by [Hasan Sharif Askari](https://github.com/MrHs6), architectural designer and founder of [AI Archi-Tec](https://ai-arch.ir/).
 
-[Download Studio 1.1.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v1.1.0/AI-Archi-Tec-Studio-1.1.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v1.1.0) · [Connector guide](desktop/Quickstart.md) · [Test coverage](docs/verification-1.1.0.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
+[Download Studio 1.2.0 for Windows x64](https://github.com/MrHs6/ai-architec-studio/releases/download/v1.2.0/AI-Archi-Tec-Studio-1.2.0-x64.msi) · [Release and checksum](https://github.com/MrHs6/ai-architec-studio/releases/tag/v1.2.0) · [Connector guide](desktop/Quickstart.md) · [1.1.0 test archive](docs/verification-1.1.0.md) · [راهنمای فارسی](README.fa.md) · [MIT license](LICENSE.md)
 
-![Studio desktop workspace with Chat and Build controls](docs/01-workspace.png)
+**Appearance in Studio 1.2.0** — Open **… → Studio settings → Appearance**. Use **System** to follow the Windows app theme, or select **Light** or **Dark**. Studio applies your choice immediately and remembers it on this device.
 
-*The illustrations show Studio 0.9.6. Version 0.11.0 starts with local terms and your OpenRouter key.*
+| Light | Dark |
+| --- | --- |
+| ![Studio Light](docs/Workspace-Light.png) | ![Studio Dark](docs/Workspace-Dark.png) |
 
 Studio connects AI models to live drawings, models and parametric definitions in the design applications you already use. Chat inspects the active document and selection. Build runs supported operations in the host, such as editing Rhino geometry, creating Revit families and sheets, running a Dynamo graph or exporting an AutoCAD layout. Keep the same conversation while switching applications, or transfer selected AutoCAD plan curves into Rhino and continue modeling there.
 
@@ -32,7 +34,7 @@ This release targets Windows x64. The earlier [macOS 0.10.0 downloads](https://g
 2. In PowerShell, from the download folder, run the following command and compare the hash with SHA256SUMS.txt. The MSI is unsigned. Stop if the values differ.
 
    ```powershell
-   Get-FileHash .\AI-Archi-Tec-Studio-1.1.0-x64.msi -Algorithm SHA256
+   Get-FileHash .\AI-Archi-Tec-Studio-1.2.0-x64.msi -Algorithm SHA256
    ```
 
 3. Close Studio and your design applications, run the installer, then launch **AI Archi-Tec Studio** from Start. Read the welcome screen and select **I accept the terms and continue**. Closing this window exits setup.
