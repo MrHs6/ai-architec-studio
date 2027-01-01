@@ -83,7 +83,7 @@ Connector coverage varies by version. A successful build tests packaging and sim
 
 ## Data and troubleshooting
 
-- **Privacy** — Prompts, document context, tool results and supported attachments may go to OpenRouter and its model providers. Enable **Include active view in Chat** only for views you can share and choose a vision model. Review generated work before saving or exporting.
+- **[Desktop privacy policy](PRIVACY.md)** — Prompts, document context, tool results and supported attachments may go to OpenRouter and its model providers. Enable **Include active view in Chat** only for views you can share and choose a vision model. Review generated work before saving or exporting.
 - **Local storage** — History is under `%LOCALAPPDATA%\AIArchiTec\History`. Acceptance, model choices and the optional remembered key use Windows user protection under `%LOCALAPPDATA%\AIArchiTec\Studio Preview\Preferences\LocalStudio`. Use **Studio settings → Forget and change OpenRouter key** to reset the key.
 - **Key or model errors** — Check network access, key validity, credit and model permissions. Choose a tool-capable Build model. For a failed connection, close duplicate sessions, check the selected edition and reinstall its bridge. Some applications prompt for permission or require a restart.
 - **Web view** — The embedded site requires Microsoft Edge WebView2 Runtime. You can also visit [ai-arch.ir](https://ai-arch.ir/) in a browser.
